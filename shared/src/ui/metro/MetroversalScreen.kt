@@ -1,6 +1,7 @@
 ﻿package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -236,13 +237,17 @@ private fun MetroTileGrid(state: MetroState) {
             transitionSpec = {
                 val forward = state.direction != NavDirection.Back
                 val slide = 26
-                if (forward) {
+                val movement = if (forward) {
                     (fadeIn(tween(190)) + slideInHorizontally(tween(190)) { it / slide })
                         .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -it / slide })
                 } else {
                     (fadeIn(tween(190)) + slideInHorizontally(tween(190)) { -it / slide })
                         .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { it / slide })
                 }
+                // A size transform would re-measure the grid at intermediate widths,
+                // flip the column count back and forth and restart the reflow
+                // animation — that was the jitter when switching folders.
+                movement.using(SizeTransform(clip = false) { _, _ -> tween(0) })
             },
             label = "grid",
         ) { _ ->
@@ -257,7 +262,7 @@ private fun MetroTileGrid(state: MetroState) {
     }
 }
 
-/** Flat grid content for one location; reflows silently when [columns] changes. */
+/** Flat grid content for one location; reflows with animation when [columns] changes. */
 @Composable
 private fun MetroTileRows(
     tiles: List<MetroTile>,
@@ -272,23 +277,23 @@ private fun MetroTileRows(
         }
         return
     }
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = Metro.GridLeft),
+            .verticalScroll(rememberScrollState()),
     ) {
-        tiles.chunked(columns).forEach { row ->
-            Row {
-                row.forEach { tile ->
-                    MetroTileCell(
-                        tile = tile,
-                        selected = selectedTile == tile.name,
-                        onSelect = { onSelect(tile.name) },
-                        onOpen = { onOpen(tile) },
-                    )
-                }
-            }
+        MetroReflowGrid(
+            tiles = tiles,
+            columns = columns,
+            modifier = Modifier.fillMaxWidth(),
+            leading = Metro.GridLeft,
+        ) { tile ->
+            MetroTileCell(
+                tile = tile,
+                selected = selectedTile == tile.name,
+                onSelect = { onSelect(tile.name) },
+                onOpen = { onOpen(tile) },
+            )
         }
     }
 }

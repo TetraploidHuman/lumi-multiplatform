@@ -93,6 +93,15 @@ object Metro {
     val LabelGap = 8.dp
     val LabelTail = 8.dp
 
+    /** One line of the tile caption. */
+    val LabelLineHeight = 14.dp
+
+    /** Vertical pitch of a tile cell: thumbnail + gap + up-to-two caption lines + tail. */
+    val CellHeight = TileHeight + LabelGap + LabelLineHeight * 2 + LabelTail
+
+    /** Horizontal pitch of a tile cell: thumbnail + column gap. */
+    val CellWidth = TileWidth + TileGap
+
     private val sans = FontFamily.SansSerif
 
     val MenuText = TextStyle(fontFamily = sans, fontSize = 12.sp, color = TextPrimary)
