@@ -54,8 +54,8 @@ fun MetroStartScreen(
  * The tile grid, expressed in tile units.
  *
  * Measured off the reference: a 1x1 tile is 105px and the gutter between tiles is
- * 8px, so a gutter is 0.076 of a unit. Every group is exactly six units wide —
- * `6 * 105 + 5 * 8 = 670px`, which is what both groups measure in the reference —
+ * 8px, so a gutter is 0.076 of a unit. Every group is exactly six units wide 鈥?
+ * `6 * 105 + 5 * 8 = 670px`, which is what both groups measure in the reference 鈥?
  * because every row inside a group sums to 6 units:
  *
  *   mail(4) + gutter + word/excel(2)          = 6
@@ -75,21 +75,26 @@ private const val WORK_UNITS_H = 4f + 3f * TILE_GAP_RATIO
 private const val BROWSE_UNITS_H = 6f + 5f * TILE_GAP_RATIO
 
 /**
- * Upper bound on a 1x1 tile.
+ * How much of the window width the board is allowed to occupy.
  *
- * This is the reference size (105px) and only binds on very wide windows; below that
- * the width and height budgets already keep tiles proportional to the window.
+ * The single knob for overall tile size: tiles are solved from the width, so scaling
+ * this scales the whole board. Leaving it below 1 is what keeps the tiles from
+ * stretching to fill a wide desktop window.
  */
-private val MaxTileUnit = 108.dp
+private const val BoardWidthRatio = 0.62f
+
+/**
+ * Upper bound on a 1x1 tile, in case a huge window survives the ratio.
+ */
+private val MaxTileUnit = 96.dp
 
 /**
  * Narrowest window that still shows both groups side by side.
  *
- * Low enough that an ordinary desktop window keeps the reference proportions: at
- * 1152dp the unit lands near 77dp, which is the same fraction of the window width
- * as the 105px unit in the 1632px reference.
+ * Low enough that an ordinary desktop window keeps the reference proportions rather
+ * than collapsing to a single column.
  */
-private val MinSideBySideUnit = 62.dp
+private val MinSideBySideUnit = 56.dp
 
 /** A group title line plus the gap under it. */
 private val GroupTitleHeight = 30.dp
@@ -101,13 +106,13 @@ private val BoardPadding = 24.dp
 /**
  * The tile board.
  *
- * One number — the unit — drives tile size, gutter and group spacing, so the board
- * can only ever be uniformly scaled: tiles stay square and stay in proportion, which
- * is what keeps them from being squeezed flat or clipped at the edge.
+ * One number 鈥?the unit, a 1x1 tile's side 鈥?drives tile size, gutter and group
+ * spacing, so the board can only ever be uniformly scaled: tiles stay square and stay
+ * in proportion, which is what keeps them from being squeezed flat or clipped.
  *
- * The unit is the smallest of three limits: what fits across, what fits down, and the
- * reference size. Taking the height into account as well is what stops a narrow window
- * from producing tiles taller than the viewport, and because the budget already
+ * The unit is the smallest of three limits: what fits across [BoardWidthRatio] of the
+ * window, what fits down it, and [MaxTileUnit]. The height limit stops a narrow window
+ * from producing tiles taller than the viewport, and because every limit already
  * guarantees a fit the board can simply be centred.
  *
  * Narrow windows reflow the second group below the first, which is how Windows adapts
@@ -129,10 +134,16 @@ private fun StartContent(
     BoxWithConstraints(modifier) {
         val available = (maxWidth - BoardPadding * 2).coerceAtLeast(1.dp)
 
-        // Fit the two groups next to each other when a tile would still be a decent
-        // size; otherwise stack them, which halves the required width.
+        // The arrangement is decided on the space that is actually there, so changing
+        // [BoardWidthRatio] only resizes the board without also flipping it between one
+        // and two columns.
         val sideBySideUnits = GROUP_UNITS * 2 + GROUP_GAP_RATIO
         val sideBySide = available / sideBySideUnits >= MinSideBySideUnit
+
+        // The ratio is the master knob for how large the board looks: it caps how much
+        // of the window the tiles may claim, so a wide desktop window does not stretch
+        // them across the whole width.
+        val boardWidth = (maxWidth * BoardWidthRatio).coerceAtMost(available)
         val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
         val unitsTall = if (sideBySide) {
             maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
@@ -141,10 +152,10 @@ private fun StartContent(
         }
 
         // Two constraints on the same unknown: the board has to fit across *and* down.
-        // Taking the smaller keeps tiles square — sizing off the width alone is what
+        // Taking the smaller keeps tiles square 鈥?sizing off the width alone is what
         // made a narrow window produce tiles taller than the viewport. The title lines
         // and board padding are fixed, so they come off the height budget first.
-        val widthUnit = available / unitsWide
+        val widthUnit = boardWidth / unitsWide
         val titleLines = if (sideBySide) 1 else 2
         val heightUnit = (maxHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
         val unit = minOf(widthUnit, heightUnit, MaxTileUnit).coerceAtLeast(1.dp)
@@ -164,16 +175,16 @@ private fun StartContent(
                         horizontalArrangement = Arrangement.spacedBy(groupGap),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
-                        StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
+                        StartGroup(groupTitles[0], unit) { WorkTiles(unit, gap, open) }
+                        StartGroup(groupTitles[1], unit) { BrowseTiles(unit, gap, open) }
                     }
                 } else {
                     Column(
                         horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(groupGap),
                     ) {
-                        StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
-                        StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
+                        StartGroup(groupTitles[0], unit) { WorkTiles(unit, gap, open) }
+                        StartGroup(groupTitles[1], unit) { BrowseTiles(unit, gap, open) }
                     }
                 }
             }
@@ -219,7 +230,7 @@ private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
  *   bilibili(4x2)  anime(2x2)
  *   files(4x2)
  *
- * The last band holds a single wide tile, which is a shape Metro allows — a group
+ * The last band holds a single wide tile, which is a shape Metro allows 鈥?a group
  * does not have to end on a full row.
  */
 @Composable
@@ -243,15 +254,18 @@ private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
 @Composable
 private fun StartGroup(
     title: String,
+    unit: Dp,
     content: @Composable () -> Unit,
 ) {
     Column {
         Text(
             text = title,
             style = Metro.StartGroupTitle,
+            fontSize = Metro.StartGroupTitle.fontSize * (unit / 84.dp).coerceIn(0.6f, 1.4f),
             modifier = Modifier.padding(bottom = GroupTitleGap),
         )
         content()
     }
 }
+
 

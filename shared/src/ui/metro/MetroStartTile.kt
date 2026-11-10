@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.painterResource
 
@@ -71,16 +72,20 @@ fun MetroStartCell(
         when {
             tile.mosaic.isNotEmpty() -> MosaicContent(tile)
             tile.image != null -> PhotoContent(tile)
-            else -> GlyphContent(tile, cols, rows)
+            else -> GlyphContent(tile, unit, cols, rows)
         }
 
+        val scale = contentScale(unit)
         tile.caption?.let { caption ->
             Text(
                 text = caption,
                 style = Metro.StartTileCaption,
+                fontSize = 11.sp * scale,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 4.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 6.dp * scale, bottom = 4.dp * scale),
             )
         }
 
@@ -90,20 +95,39 @@ fun MetroStartCell(
     }
 }
 
+/**
+ * Everything drawn inside a tile scales with the tile itself.
+ *
+ * Tiles are solved from the window, so their size varies; fixed glyph and caption
+ * sizes would spill out of a small tile and look lost in a large one. Normalising
+ * against [MetroReferenceUnit] keeps the same proportions at every board size.
+ */
+private fun contentScale(unit: Dp): Float =
+    (unit / MetroReferenceUnit).coerceIn(0.5f, 1.6f)
+
+/** The unit the glyph and caption sizes were drawn for. */
+private val MetroReferenceUnit = 84.dp
+
 @Composable
-private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int) {
+private fun GlyphContent(tile: MetroStartTile, unit: Dp, cols: Int, rows: Int) {
+    val scale = contentScale(unit)
     val glyphSize = when {
         cols >= 3 && rows >= 2 -> 52.dp
         cols >= 2 && rows >= 2 -> 44.dp
         cols >= 2 -> 30.dp
         else -> 24.dp
-    }
-    Box(Modifier.fillMaxSize().padding(bottom = if (tile.caption != null) 14.dp else 0.dp)) {
+    } * scale
+    val captionRoom = if (tile.caption != null) 14.dp * scale else 0.dp
+    Box(Modifier.fillMaxSize().padding(bottom = captionRoom)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (tile.icon != null) {
                 MetroIcon(icon = tile.icon, size = glyphSize, tint = Metro.StartGlyphTint)
             } else {
-                Text(tile.label.take(1).uppercase(), style = Metro.StartGlyphLetter)
+                Text(
+                    text = tile.label.take(1).uppercase(),
+                    style = Metro.StartGlyphLetter,
+                    fontSize = Metro.StartGlyphLetter.fontSize * scale,
+                )
             }
         }
     }
@@ -120,7 +144,9 @@ private fun PhotoContent(tile: MetroStartTile) {
             modifier = Modifier.fillMaxSize(),
         )
     } else {
-        GlyphContent(tile, 1, 1)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(tile.label.take(1).uppercase(), style = Metro.StartGlyphLetter)
+        }
     }
 }
 
