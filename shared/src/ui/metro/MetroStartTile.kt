@@ -52,7 +52,7 @@ fun MetroStartCell(
     unit: Dp,
     cols: Int = 1,
     rows: Int = 1,
-    gap: Dp = Metro.StartTileGap,
+    gap: Dp,
     onClick: () -> Unit,
 ) {
     require(cols >= rows) { "Tile \"${tile.label}\" must not be taller than wide ($cols x $rows)" }

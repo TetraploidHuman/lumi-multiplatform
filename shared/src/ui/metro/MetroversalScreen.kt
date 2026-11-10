@@ -1,4 +1,4 @@
-﻿package org.tetraploid.lumimultiplatform.ui.metro
+package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform

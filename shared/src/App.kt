@@ -1,4 +1,4 @@
-﻿package org.tetraploid.lumimultiplatform
+package org.tetraploid.lumimultiplatform
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween

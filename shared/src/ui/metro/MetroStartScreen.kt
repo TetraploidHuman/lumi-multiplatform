@@ -1,4 +1,4 @@
-﻿package org.tetraploid.lumimultiplatform.ui.metro
+package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,13 +15,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * Windows 10 Mobile style Start screen.
  *
- * Layout from the reference screenshot:
- * - two tile groups ("高效工作" / "浏览"), each with a small title above its block;
+ * Layout from the reference screenshot (1632x564):
+ * - two tile groups ("高效工作" / "浏览"), each with a small title above its tile
+ *   block and six units wide, side by side on a wide window and stacked on a
+ *   narrow one;
  * - a live wallpaper behind everything.
  *
  * @param onOpenFiles invoked when a tile asks for the file browser
@@ -72,39 +70,48 @@ private const val TILE_GAP_RATIO = 0.076f
 private const val GROUP_UNITS = 6f + 5f * TILE_GAP_RATIO
 private const val GROUP_GAP_RATIO = 1.657f
 
-/** Stacked groups sit closer than side-by-side ones, or the column looks gappy. */
-private const val STACKED_GROUP_GAP_RATIO = 1f
+/** Group heights in units: group 1 has two 2-row bands, group 2 has three. */
+private const val WORK_UNITS_H = 4f + 3f * TILE_GAP_RATIO
+private const val BROWSE_UNITS_H = 6f + 5f * TILE_GAP_RATIO
 
 /**
- * Whole-board scale: tiles, gutters and the reflow threshold are all 75% of the
- * reference. The factor is applied to the *computed* unit, not just to the cap — the
- * unit is normally limited by the window width, so scaling only the cap changes
- * nothing, which is why the first attempt looked identical.
+ * Upper bound on a 1x1 tile.
+ *
+ * This is the reference size (105px) and only binds on very wide windows; below that
+ * the width and height budgets already keep tiles proportional to the window.
  */
-private const val TILE_SCALE = 0.75f
-
-/** Largest tile at reference scale, before [TILE_SCALE] is applied. */
-private val ReferenceTileUnit = 108.dp
+private val MaxTileUnit = 108.dp
 
 /**
- * Smallest tile that still reads as a tile, at the *unscaled* unit. The side-by-side
- * decision is made against this and is deliberately independent of [TILE_SCALE]: the
- * column layout must come out exactly as it did before scaling, otherwise shrinking
- * the tiles would also push the board into one column.
+ * Narrowest window that still shows both groups side by side.
+ *
+ * Low enough that an ordinary desktop window keeps the reference proportions: at
+ * 1152dp the unit lands near 77dp, which is the same fraction of the window width
+ * as the 105px unit in the 1632px reference.
  */
-private val MinSideBySideUnit = 96.dp
+private val MinSideBySideUnit = 62.dp
+
+/** A group title line plus the gap under it. */
+private val GroupTitleHeight = 30.dp
+private val GroupTitleGap = 10.dp
+
+/** Breathing room around the whole board. */
+private val BoardPadding = 24.dp
 
 /**
- * Scrolling tile area.
+ * The tile board.
  *
  * One number — the unit — drives tile size, gutter and group spacing, so the board
  * can only ever be uniformly scaled: tiles stay square and stay in proportion, which
  * is what keeps them from being squeezed flat or clipped at the edge.
  *
- * The unit is solved *from the space that is actually available* for whichever
- * arrangement is in use, so the board always fits by construction rather than being
- * clamped afterwards. Narrow windows reflow the second group below the first, which
- * is how Windows adapts a Start screen to fewer columns.
+ * The unit is the smallest of three limits: what fits across, what fits down, and the
+ * reference size. Taking the height into account as well is what stops a narrow window
+ * from producing tiles taller than the viewport, and because the budget already
+ * guarantees a fit the board can simply be centred.
+ *
+ * Narrow windows reflow the second group below the first, which is how Windows adapts
+ * a Start screen to fewer columns.
  */
 @Composable
 private fun StartContent(
@@ -120,30 +127,36 @@ private fun StartContent(
     }
 
     BoxWithConstraints(modifier) {
-        val sidePadding = 24.dp
-        val available = (maxWidth - sidePadding * 2).coerceAtLeast(1.dp)
+        val available = (maxWidth - BoardPadding * 2).coerceAtLeast(1.dp)
 
-        // Choose the arrangement from the *unscaled* unit, exactly as before the tiles
-        // were shrunk. Scaling must not change the layout, only the size: if the
-        // threshold moved with the tiles, a window that used to show two columns would
-        // suddenly collapse to one.
+        // Fit the two groups next to each other when a tile would still be a decent
+        // size; otherwise stack them, which halves the required width.
         val sideBySideUnits = GROUP_UNITS * 2 + GROUP_GAP_RATIO
         val sideBySide = available / sideBySideUnits >= MinSideBySideUnit
+        val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
+        val unitsTall = if (sideBySide) {
+            maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
+        } else {
+            WORK_UNITS_H + BROWSE_UNITS_H + GROUP_GAP_RATIO
+        }
 
-        // Solve the unit from the space available, then scale the finished number.
-        // Scaling here rather than only on the cap is what actually makes the tiles
-        // smaller: the unit is normally limited by the window, not by the cap.
-        val fitUnit = available / (if (sideBySide) sideBySideUnits else GROUP_UNITS)
-        val unit = minOf(fitUnit, ReferenceTileUnit) * TILE_SCALE
+        // Two constraints on the same unknown: the board has to fit across *and* down.
+        // Taking the smaller keeps tiles square — sizing off the width alone is what
+        // made a narrow window produce tiles taller than the viewport. The title lines
+        // and board padding are fixed, so they come off the height budget first.
+        val widthUnit = available / unitsWide
+        val titleLines = if (sideBySide) 1 else 2
+        val heightUnit = (maxHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
+        val unit = minOf(widthUnit, heightUnit, MaxTileUnit).coerceAtLeast(1.dp)
+
         val gap = unit * TILE_GAP_RATIO
-        val groupGap = unit * (if (sideBySide) GROUP_GAP_RATIO else STACKED_GROUP_GAP_RATIO)
+        val groupGap = unit * GROUP_GAP_RATIO
 
-        val scroll = rememberScrollState()
-        Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        // The unit is capped by the height budget, so the board always fits and can
+        // simply be centred. Nothing here needs to scroll.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = sidePadding, vertical = 24.dp),
+                modifier = Modifier.padding(BoardPadding),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (sideBySide) {
@@ -236,7 +249,7 @@ private fun StartGroup(
         Text(
             text = title,
             style = Metro.StartGroupTitle,
-            modifier = Modifier.padding(bottom = 10.dp),
+            modifier = Modifier.padding(bottom = GroupTitleGap),
         )
         content()
     }

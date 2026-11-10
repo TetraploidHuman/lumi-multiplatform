@@ -1,4 +1,4 @@
-﻿package org.tetraploid.lumimultiplatform.ui.metro
+package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -169,16 +169,6 @@ private fun NavToolButton(iconSize: Dp, icon: ImageVector, enabled: Boolean, onC
 // ---------------------------------------------------------------- nav rows
 
 /**
- * How the sidebar collapses.
- *
- * The label slides left and fades out, disappearing underneath the icon while the
- * icon stays put — so nothing jumps as the panel narrows to a rail.
- */
-enum class NavCollapseStyle(val label: String) {
-    SlideFade("Slide"),
-}
-
-/**
  * A navigation entry.
  *
  * The icon is anchored at 17dp in both states — because the rail is 48dp wide,
@@ -211,33 +201,27 @@ fun MetroNavRow(
     ) {
         // Content is clipped so the label can slide away under the icon.
         Box(Modifier.fillMaxSize().clipToBounds()) {
-            SlideFadeLabel(label, icon, tint, collapse)
+            // Icon stays put; the label slides toward it while fading out, so the
+            // row collapses into the rail instead of jumping.
+            val shift = with(LocalDensity.current) { (-30.dp * collapse).toPx() }
+            NavRowIcon(icon, tint)
+            Text(
+                text = label,
+                style = Metro.NavText.copy(color = tint),
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = 49.dp)
+                    .graphicsLayer {
+                        alpha = (1f - collapse).coerceIn(0f, 1f)
+                        translationX = shift
+                    },
+            )
         }
 
         if (collapse > 0.9f && hover.isHovered) {
             RailTooltip(label)
         }
-    }
-}
-
-/** Icon pinned at 17dp; the label slides toward it while fading out. */
-@Composable
-private fun SlideFadeLabel(label: String, icon: ImageVector, tint: Color, collapse: Float) {
-    val shift = with(LocalDensity.current) { (-30.dp * collapse).toPx() }
-    Box(Modifier.fillMaxSize()) {
-        NavRowIcon(icon, tint)
-        Text(
-            text = label,
-            style = Metro.NavText.copy(color = tint),
-            maxLines = 1,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = 49.dp)
-                .graphicsLayer {
-                    alpha = (1f - collapse).coerceIn(0f, 1f)
-                    translationX = shift
-                },
-        )
     }
 }
 

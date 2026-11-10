@@ -99,18 +99,6 @@ object Metro {
 
     // ---- start screen ------------------------------------------------------
 
-    /**
-     * Side of one 1x1 tile at reference scale. The Start board scales this by 0.75
-     * before use, so the rendered tile is ~81dp and every proportion shrinks with it.
-     */
-    val StartUnit = 108.dp
-
-    /**
-     * Default gutter between tiles: 0.076 of a unit, matching the reference's thin dark
-     * line. The Start board passes its own scaled gutter explicitly.
-     */
-    val StartTileGap = 8.dp
-
     val LabelGap = 8.dp
     val LabelTail = 8.dp
 
