@@ -65,13 +65,11 @@ import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 @Preview
 @Composable
 fun MetroversalScreenPreview() {
-    var style by remember { mutableStateOf(NavCollapseStyle.SlideFade) }
-    MetroversalScreen(wallpaper = MetroWallpaper.default, style = style)
+    MetroversalScreen(wallpaper = MetroWallpaper.default)
 }
 @Composable
 fun MetroversalScreen(
     wallpaper: MetroWallpaper,
-    style: NavCollapseStyle,
     initialNav: String? = null,
     onExitToStart: (() -> Unit)? = null,
 ) {
@@ -102,7 +100,7 @@ fun MetroversalScreen(
             MetroWallpaperBackground(wallpaper)
 
             Row(Modifier.fillMaxSize()) {
-                AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, style, onExitToStart)
+                AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, onExitToStart)
 
                 Column(Modifier.fillMaxSize().background(Metro.ContentBg)) {
                     CaptionBar(state)
@@ -144,7 +142,6 @@ private fun AcrylicNavPanel(
     wallpaper: ImageBitmap,
     width: Dp,
     collapse: Float,
-    style: NavCollapseStyle,
     onHome: (() -> Unit)? = null,
 ) {
     Box(
@@ -183,7 +180,6 @@ private fun AcrylicNavPanel(
                     icon = icon,
                     selected = state.navIndex == index,
                     collapse = collapse,
-                    style = style,
                     onClick = { state.selectNav(index) },
                 )
             }

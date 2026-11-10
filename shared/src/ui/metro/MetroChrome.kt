@@ -2,14 +2,6 @@
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -177,18 +169,13 @@ private fun NavToolButton(iconSize: Dp, icon: ImageVector, enabled: Boolean, onC
 // ---------------------------------------------------------------- nav rows
 
 /**
- * How the sidebar collapses. All three keep the icon in place; they differ only
- * in how the label leaves, so you can pick the one that feels best.
+ * How the sidebar collapses.
+ *
+ * The label slides left and fades out, disappearing underneath the icon while the
+ * icon stays put — so nothing jumps as the panel narrows to a rail.
  */
 enum class NavCollapseStyle(val label: String) {
-    /** Label slides left and fades out, disappearing underneath the icon. */
     SlideFade("Slide"),
-
-    /** Label leaves through AnimatedVisibility with slide + fade. */
-    AnimatedVisibility("Fade"),
-
-    /** Whole row cross-fades between the expanded and the rail layout. */
-    CrossFade("Cross"),
 }
 
 /**
@@ -205,7 +192,6 @@ fun MetroNavRow(
     icon: ImageVector,
     selected: Boolean,
     collapse: Float,
-    style: NavCollapseStyle,
     onClick: () -> Unit,
 ) {
     val hover = rememberHoverState()
@@ -225,11 +211,7 @@ fun MetroNavRow(
     ) {
         // Content is clipped so the label can slide away under the icon.
         Box(Modifier.fillMaxSize().clipToBounds()) {
-            when (style) {
-                NavCollapseStyle.SlideFade -> SlideFadeLabel(label, icon, tint, collapse)
-                NavCollapseStyle.AnimatedVisibility -> AnimatedVisibilityLabel(label, icon, tint, collapse)
-                NavCollapseStyle.CrossFade -> CrossFadeLabel(label, icon, tint, collapse)
-            }
+            SlideFadeLabel(label, icon, tint, collapse)
         }
 
         if (collapse > 0.9f && hover.isHovered) {
@@ -256,51 +238,6 @@ private fun SlideFadeLabel(label: String, icon: ImageVector, tint: Color, collap
                     translationX = shift
                 },
         )
-    }
-}
-
-/** Icon pinned at 17dp; the label leaves through AnimatedVisibility. */
-@Composable
-private fun AnimatedVisibilityLabel(label: String, icon: ImageVector, tint: Color, collapse: Float) {
-    Box(Modifier.fillMaxSize()) {
-        NavRowIcon(icon, tint)
-        androidx.compose.animation.AnimatedVisibility(
-            visible = collapse < 0.5f,
-            enter = androidx.compose.animation.slideInHorizontally(
-                animationSpec = tween(200),
-            ) { -it / 2 } + androidx.compose.animation.fadeIn(tween(200)),
-            exit = androidx.compose.animation.slideOutHorizontally(
-                animationSpec = tween(160),
-            ) { -it / 2 } + androidx.compose.animation.fadeOut(tween(160)),
-            modifier = Modifier.align(Alignment.CenterStart).offset(x = 49.dp),
-        ) {
-            Text(label, style = Metro.NavText.copy(color = tint), maxLines = 1)
-        }
-    }
-}
-
-/** Cross-fades the expanded row against the icon-only rail row. */
-@Composable
-private fun CrossFadeLabel(label: String, icon: ImageVector, tint: Color, collapse: Float) {
-    androidx.compose.animation.Crossfade(
-        targetState = collapse > 0.5f,
-        animationSpec = tween(200),
-    ) { collapsed ->
-        Box(Modifier.fillMaxSize()) {
-            if (collapsed) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    MetroIcon(icon, 16.dp, tint)
-                }
-            } else {
-                NavRowIcon(icon, tint)
-                Text(
-                    text = label,
-                    style = Metro.NavText.copy(color = tint),
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterStart).offset(x = 49.dp),
-                )
-            }
-        }
     }
 }
 

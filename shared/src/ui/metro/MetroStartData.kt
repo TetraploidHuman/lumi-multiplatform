@@ -43,15 +43,6 @@ object MetroStartData {
     val BilibiliPink = Color(0xFFD76789)
     val TwitterBlue = Color(0xFF1DA1F2)
 
-    /** Bottom-anchored rail entries, mirroring the reference order. */
-    val railItems: List<Pair<String, ImageVector>> = listOf(
-        "All apps" to MetroIcons.Document,
-        "Mail" to MetroIcons.Mail,
-        "Photos" to MetroIcons.Photos,
-        "Settings" to MetroIcons.Settings,
-        "Power" to MetroIcons.Power,
-    )
-
     // ---- tiles -----------------------------------------------------------
 
     val mail = MetroStartTile(

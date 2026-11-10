@@ -6,13 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -27,10 +23,8 @@ import androidx.compose.ui.unit.sp
 /**
  * Windows 10 Mobile style Start screen.
  *
- * Layout from the reference screenshot (1432x768):
- * - a 48dp icon rail hugging the left edge, spanning the full height;
- * - two tile groups ("高效工作" / "浏览") starting at x=98 and y=90, separated by
- *   roughly 88dp, each with a small title above its tile block;
+ * Layout from the reference screenshot:
+ * - two tile groups ("高效工作" / "浏览"), each with a small title above its block;
  * - a live wallpaper behind everything.
  *
  * @param onOpenFiles invoked when a tile asks for the file browser
@@ -48,64 +42,11 @@ fun MetroStartScreen(
         // way the reference dims its photo slightly.
         Box(Modifier.fillMaxSize().background(Color(0x26000000)))
 
-        Row(Modifier.fillMaxSize()) {
-            StartRail()
-            // weight(1f) gives the content the *remaining* width. Without it the Row
-            // measures it with loose constraints, so BoxWithConstraints inside reports a
-            // width that has nothing to do with the space actually left after the rail —
-            // which is why the scale factor came out too large and the board overflowed.
-            StartContent(
-                onOpenFiles = onOpenFiles,
-                groupTitles = listOf("高效工作", "浏览"),
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-        }
-    }
-}
-
-/** Left icon rail: hamburger on top, app shortcuts anchored to the bottom. */
-@Composable
-private fun StartRail() {
-    Column(
-        modifier = Modifier
-            .width(Metro.StartRailWidth)
-            .fillMaxHeight()
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(2.dp))
-        RailButton(MetroIcons.Menu, "Menu") { }
-
-        Spacer(Modifier.weight(1f))
-
-        // The reference stacks these along the lower half of the rail.
-        Spacer(Modifier.weight(2f))
-        MetroStartData.railItems.forEach { (label, icon) ->
-            RailButton(icon, label) { }
-            Spacer(Modifier.height(6.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-    }
-}
-
-@Composable
-private fun RailButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val hover = rememberHoverState()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(Metro.StartRailWidth)
-            .metroClickable(hover, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        MetroIcon(icon, 18.dp, Color(0xFFEDEDED))
-        if (hover.isHovered) {
-            Box(Modifier.fillMaxSize().background(Metro.HoverWash))
-        }
+        StartContent(
+            onOpenFiles = onOpenFiles,
+            groupTitles = listOf("高效工作", "浏览"),
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -131,10 +72,26 @@ private const val TILE_GAP_RATIO = 0.076f
 private const val GROUP_UNITS = 6f + 5f * TILE_GAP_RATIO
 private const val GROUP_GAP_RATIO = 1.657f
 
-/** The reference tile size; the board never grows past it, matching Windows. */
-private val MaxTileUnit = 108.dp
+/** Stacked groups sit closer than side-by-side ones, or the column looks gappy. */
+private const val STACKED_GROUP_GAP_RATIO = 1f
 
-/** Below this a 1x1 tile stops reading as a tile, so the groups reflow instead. */
+/**
+ * Whole-board scale: tiles, gutters and the reflow threshold are all 75% of the
+ * reference. The factor is applied to the *computed* unit, not just to the cap — the
+ * unit is normally limited by the window width, so scaling only the cap changes
+ * nothing, which is why the first attempt looked identical.
+ */
+private const val TILE_SCALE = 0.75f
+
+/** Largest tile at reference scale, before [TILE_SCALE] is applied. */
+private val ReferenceTileUnit = 108.dp
+
+/**
+ * Smallest tile that still reads as a tile, at the *unscaled* unit. The side-by-side
+ * decision is made against this and is deliberately independent of [TILE_SCALE]: the
+ * column layout must come out exactly as it did before scaling, otherwise shrinking
+ * the tiles would also push the board into one column.
+ */
 private val MinSideBySideUnit = 96.dp
 
 /**
@@ -166,15 +123,20 @@ private fun StartContent(
         val sidePadding = 24.dp
         val available = (maxWidth - sidePadding * 2).coerceAtLeast(1.dp)
 
-        // Fit the two groups next to each other when a tile would still be a decent
-        // size; otherwise stack them, which halves the required width.
+        // Choose the arrangement from the *unscaled* unit, exactly as before the tiles
+        // were shrunk. Scaling must not change the layout, only the size: if the
+        // threshold moved with the tiles, a window that used to show two columns would
+        // suddenly collapse to one.
         val sideBySideUnits = GROUP_UNITS * 2 + GROUP_GAP_RATIO
         val sideBySide = available / sideBySideUnits >= MinSideBySideUnit
-        val units = if (sideBySide) sideBySideUnits else GROUP_UNITS
 
-        val unit = minOf(available / units, MaxTileUnit)
+        // Solve the unit from the space available, then scale the finished number.
+        // Scaling here rather than only on the cap is what actually makes the tiles
+        // smaller: the unit is normally limited by the window, not by the cap.
+        val fitUnit = available / (if (sideBySide) sideBySideUnits else GROUP_UNITS)
+        val unit = minOf(fitUnit, ReferenceTileUnit) * TILE_SCALE
         val gap = unit * TILE_GAP_RATIO
-        val groupGap = unit * GROUP_GAP_RATIO
+        val groupGap = unit * (if (sideBySide) GROUP_GAP_RATIO else STACKED_GROUP_GAP_RATIO)
 
         val scroll = rememberScrollState()
         Box(Modifier.fillMaxSize().verticalScroll(scroll)) {

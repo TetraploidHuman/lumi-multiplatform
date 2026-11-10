@@ -100,22 +100,16 @@ object Metro {
     // ---- start screen ------------------------------------------------------
 
     /**
-     * Side of one 1x1 tile. The reference grid is ~108px cells, so this is the single
-     * knob that scales the whole Start screen.
+     * Side of one 1x1 tile at reference scale. The Start board scales this by 0.75
+     * before use, so the rendered tile is ~81dp and every proportion shrinks with it.
      */
     val StartUnit = 108.dp
 
-    /** Gutter between tiles, matching the thin dark line in the reference. */
-    val StartTileGap = 4.dp
-
-    /** Left icon rail width on the Start screen. */
-    val StartRailWidth = 48.dp
-
-    /** Top offset of the group titles. */
-    val StartContentTop = 90.dp
-
-    /** Gap between the two tile groups. */
-    val StartGroupGap = 91.dp
+    /**
+     * Default gutter between tiles: 0.076 of a unit, matching the reference's thin dark
+     * line. The Start board passes its own scaled gutter explicitly.
+     */
+    val StartTileGap = 8.dp
 
     val LabelGap = 8.dp
     val LabelTail = 8.dp
