@@ -105,15 +105,14 @@ fun MetroReflowGrid(
                 tiles.forEach { tile ->
                     val (dx, dy) = offsets[tile.name] ?: (0f to 0f)
                     Box(
-                        // Reading the animation only inside graphicsLayer keeps the
-                        // whole sweep in the draw phase: no recomposition per frame,
-                        // which is what made large grids stutter.
+                        // Reading the animation inside graphicsLayer keeps the sweep in
+                        // the draw phase: no recomposition and no re-layout per frame.
+                        // Only the layer transform is updated, so a large grid costs one
+                        // offset calculation per tile per frame.
                         modifier = Modifier.graphicsLayer {
                             val k = 1f - progress.value
-                            if (k > 0f && (dx != 0f || dy != 0f)) {
-                                translationX = dx * k
-                                translationY = dy * k
-                            }
+                            if (k > 0f && dx != 0f) translationX = dx * k
+                            if (k > 0f && dy != 0f) translationY = dy * k
                         },
                     ) {
                         cellContent(tile)

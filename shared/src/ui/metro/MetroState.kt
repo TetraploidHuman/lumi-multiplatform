@@ -102,6 +102,12 @@ class MetroState(private val scope: CoroutineScope) {
         push(MetroData.rootFor(MetroData.navItems[index].first), NavDirection.Forward)
     }
 
+    /** Jump to a sidebar entry by its label; ignored when the label is unknown. */
+    fun selectNavByLabel(label: String) {
+        val index = MetroData.navItems.indexOfFirst { it.first == label }
+        if (index >= 0) selectNav(index)
+    }
+
     // ---- sorting ---------------------------------------------------------
 
     var sortAscending by mutableStateOf(true)

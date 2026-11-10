@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -61,9 +62,25 @@ import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
  * 3. an opaque content area (#1F1F1F) with caption bar, command bar, sort row,
  *    thumbnail grid and bottom command bar.
  */
+@Preview
 @Composable
-fun MetroversalScreen(wallpaper: MetroWallpaper, style: NavCollapseStyle) {
+fun MetroversalScreenPreview() {
+    var style by remember { mutableStateOf(NavCollapseStyle.SlideFade) }
+    MetroversalScreen(wallpaper = MetroWallpaper.default, style = style)
+}
+@Composable
+fun MetroversalScreen(
+    wallpaper: MetroWallpaper,
+    style: NavCollapseStyle,
+    initialNav: String? = null,
+    onExitToStart: (() -> Unit)? = null,
+) {
     val state = rememberMetroState()
+
+    // Jump to a specific sidebar entry when the screen is opened from a Start tile.
+    androidx.compose.runtime.LaunchedEffect(initialNav) {
+        if (initialNav != null) state.selectNavByLabel(initialNav)
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val aspect = if (constraints.maxHeight > 0) {
@@ -85,7 +102,7 @@ fun MetroversalScreen(wallpaper: MetroWallpaper, style: NavCollapseStyle) {
             MetroWallpaperBackground(wallpaper)
 
             Row(Modifier.fillMaxSize()) {
-                AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, style)
+                AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, style, onExitToStart)
 
                 Column(Modifier.fillMaxSize().background(Metro.ContentBg)) {
                     CaptionBar(state)
@@ -128,6 +145,7 @@ private fun AcrylicNavPanel(
     width: Dp,
     collapse: Float,
     style: NavCollapseStyle,
+    onHome: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
@@ -148,6 +166,7 @@ private fun AcrylicNavPanel(
                 collapse = collapse,
                 onToggle = state::toggleNav,
                 onFile = { state.toast("File") },
+                onHome = onHome,
             )
             // Tool row fades out instead of being swapped out.
             MetroNavTools(

@@ -44,6 +44,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -90,7 +92,12 @@ fun Modifier.metroClickable(
  * the "File" label fades away as the panel narrows.
  */
 @Composable
-fun MetroNavTitleBar(collapse: Float, onToggle: () -> Unit, onFile: () -> Unit) {
+fun MetroNavTitleBar(
+    collapse: Float,
+    onToggle: () -> Unit,
+    onFile: () -> Unit,
+    onHome: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().height(Metro.TitleHeight).clipToBounds(),
         verticalAlignment = Alignment.CenterVertically,
@@ -105,8 +112,15 @@ fun MetroNavTitleBar(collapse: Float, onToggle: () -> Unit, onFile: () -> Unit) 
                 .height(Metro.TitleHeight),
             contentAlignment = Alignment.CenterStart,
         ) {
-            MetroHoverBox(onClick = onFile, modifier = Modifier.height(Metro.TitleHeight)) {
-                Text("File", style = Metro.MenuText, modifier = Modifier.padding(horizontal = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MetroHoverBox(onClick = onFile, modifier = Modifier.height(Metro.TitleHeight)) {
+                    Text("File", style = Metro.MenuText, modifier = Modifier.padding(horizontal = 8.dp))
+                }
+                if (onHome != null) {
+                    MetroHoverBox(onClick = onHome, modifier = Modifier.height(Metro.TitleHeight)) {
+                        Text("开始", style = Metro.MenuText, modifier = Modifier.padding(horizontal = 8.dp))
+                    }
+                }
             }
         }
     }
@@ -133,11 +147,11 @@ fun MetroNavTools(
             .graphicsLayer { this.alpha = alpha },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavToolButton(20.dp, MetroIcons.Back, canGoBack, onBack, 44.dp)
-        NavToolButton(20.dp, MetroIcons.Forward, canGoForward, onForward, 44.dp)
-        NavToolButton(12.dp, MetroIcons.ChevronDown, true, onUp, 34.dp)
+        NavToolButton(16.dp, MetroIcons.Back, canGoBack, onBack, 56.dp)
+        NavToolButton(16.dp, MetroIcons.Forward, canGoForward, onForward, 56.dp)
+        NavToolButton(16.dp, MetroIcons.ChevronDown, true, onUp, 56.dp)
         Spacer(Modifier.weight(1f))
-        NavToolButton(20.dp, MetroIcons.ArrowUp, true, onUp, 44.dp)
+        NavToolButton(  16.dp, MetroIcons.ArrowUp, true, onUp, 56.dp)
     }
 }
 
@@ -320,6 +334,53 @@ private fun RailTooltip(label: String) {
     }
 }
 
+private val mockCrumbs = listOf("Lumi Multipath", "master", "src", "components")
+
+// 1. 宽屏预览 (大于 820dp)：显示所有按钮
+@Preview(name = "Full Width (Desktop)", widthDp = 1000, showBackground = true)
+@Composable
+fun MetroCommandBarPreview_FullWidth() {
+    MetroCommandBar(
+        crumbs = mockCrumbs,
+        onCrumb = {},
+        onRefresh = {},
+        onNew = {},
+        onSort = {},
+        onSearch = {},
+        onMore = {}
+    )
+}
+
+// 2. 中等宽度 (620dp ~ 820dp)：隐藏 Sort 和 Search
+@Preview(name = "Medium Width", widthDp = 750, showBackground = true)
+@Composable
+fun MetroCommandBarPreview_MediumWidth() {
+    MetroCommandBar(
+        crumbs = mockCrumbs,
+        onCrumb = {},
+        onRefresh = {},
+        onNew = {},
+        onSort = {},
+        onSearch = {},
+        onMore = {}
+    )
+}
+
+// 3. 窄屏 / 手机端 (小于 620dp)：隐藏 New, Sort, Search
+@Preview(name = "Compact Width", widthDp = 400, showBackground = true)
+@Composable
+fun MetroCommandBarPreview_CompactWidth() {
+    MetroCommandBar(
+        crumbs = mockCrumbs,
+        onCrumb = {},
+        onRefresh = {},
+        onNew = {},
+        onSort = {},
+        onSearch = {},
+        onMore = {}
+    )
+}
+
 // ---------------------------------------------------------------- command bar
 
 /** Command bar: computer icon + breadcrumb trail, then the right-hand tool cluster. */
@@ -358,25 +419,26 @@ fun MetroCommandBar(
                 }
             }
 
+            // Command buttons are full-height 56dp boxes with a 12dp gap, matching the
+            // 68dp glyph pitch measured in the reference screenshot.
             CommandIcon(MetroIcons.ChevronDown, 7.dp, Metro.TextSecondary, onMore)
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(Metro.CommandButtonGap))
             CommandIcon(MetroIcons.Refresh, 17.dp, Metro.TextSecondary, onRefresh)
 
             if (!compact) {
-                Spacer(Modifier.width(20.dp))
+                Spacer(Modifier.width(Metro.CommandButtonGap))
                 Box(Modifier.width(1.dp).height(20.dp).background(Metro.Divider))
-                Spacer(Modifier.width(36.dp))
+                Spacer(Modifier.width(Metro.CommandButtonGap))
                 CommandIcon(MetroIcons.Plus, 15.dp, Metro.TextPrimary, onNew)
             }
             if (!medium) {
-                Spacer(Modifier.width(34.dp))
+                Spacer(Modifier.width(Metro.CommandButtonGap))
                 CommandIcon(MetroIcons.Sort, 20.dp, Metro.TextPrimary, onSort)
-                Spacer(Modifier.width(34.dp))
+                Spacer(Modifier.width(Metro.CommandButtonGap))
                 CommandIcon(MetroIcons.Search, 18.dp, Metro.TextPrimary, onSearch)
             }
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(Metro.CommandButtonGap))
             CommandIcon(MetroIcons.More, 15.dp, Metro.TextPrimary, onMore)
-            Spacer(Modifier.width(8.dp))
         }
     }
 }
@@ -388,7 +450,9 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .background(if (hover.isHovered) Metro.HoverWash else Color.Transparent)
             .metroClickable(hover, onClick = onClick)
+            .fillMaxHeight()
             .padding(horizontal = 3.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
@@ -402,8 +466,10 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
 private fun CommandIcon(icon: ImageVector, iconSize: Dp, tint: Color, onClick: () -> Unit) {
     val hover = rememberHoverState()
     Box(
+        // Full-height hit area, like the window buttons: the hover wash fills the
+        // whole command bar strip instead of a small square around the glyph.
         modifier = Modifier
-            .size(30.dp)
+            .size(Metro.CommandButtonWidth, Metro.ToolBarHeight)
             .background(if (hover.isHovered) Metro.HoverWash else Color.Transparent)
             .metroClickable(hover, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -496,6 +562,8 @@ private fun iconFor(kind: MetroFileKind): ImageVector = when (kind) {
 fun MetroThumbnail(tile: MetroTile) {
     val res = tile.thumbnail?.let { metroThumbnails[it] }
     if (res != null) {
+        // painterResource already caches per resource, so the decoded bitmap is
+        // reused across reflows instead of being re-decoded every frame.
         Image(
             painter = painterResource(res),
             contentDescription = null,
@@ -628,8 +696,9 @@ private fun BarIcon(
 ) {
     val hover = rememberHoverState()
     Box(
+        // Full-height like the other bar buttons, so the wash fills the strip.
         modifier = Modifier
-            .size(38.dp)
+            .size(38.dp, Metro.BottomHeight)
             .background(
                 when {
                     selected -> Metro.IconItemSelected

@@ -406,6 +406,134 @@ object MetroIcons {
         }
         solid { circle(17.4f, 7.8f, 1.8f) }
     }
+
+    // ------------------------------------------------------------ start screen
+
+    /** Envelope, mail tile. */
+    val Mail: ImageVector = icon("Mail") {
+        stroke(1.6f) {
+            rect(2f, 5f, 22f, 19f)
+            poly(2f, 5f, 12f, 13.4f, 22f, 5f)
+        }
+    }
+
+    /** Sun with rays, weather tile. */
+    val Weather: ImageVector = icon("Weather") {
+        solid { circle(12f, 12f, 4.6f) }
+        stroke(1.7f) {
+            poly(12f, 1.4f, 12f, 4.2f)
+            poly(12f, 19.8f, 12f, 22.6f)
+            poly(1.4f, 12f, 4.2f, 12f)
+            poly(19.8f, 12f, 22.6f, 12f)
+            poly(4.5f, 4.5f, 6.5f, 6.5f)
+            poly(17.5f, 17.5f, 19.5f, 19.5f)
+            poly(19.5f, 4.5f, 17.5f, 6.5f)
+            poly(6.5f, 17.5f, 4.5f, 19.5f)
+        }
+    }
+
+    /** Calendar page with a date grid. */
+    val Calendar: ImageVector = icon("Calendar") {
+        stroke(1.6f) {
+            rect(2.6f, 4.4f, 21.4f, 21.4f)
+            poly(2.6f, 9.4f, 21.4f, 9.4f)
+            poly(7.4f, 2.2f, 7.4f, 6.4f)
+            poly(16.6f, 2.2f, 16.6f, 6.4f)
+        }
+        stroke(1.4f) {
+            poly(6.4f, 13f, 10f, 13f)
+            poly(13.4f, 13f, 17f, 13f)
+            poly(6.4f, 17.4f, 10f, 17.4f)
+            poly(13.4f, 17.4f, 17f, 17.4f)
+        }
+    }
+
+    /** Camera body with lens. */
+    val Camera: ImageVector = icon("Camera") {
+        stroke(1.6f) {
+            poly(2.4f, 7.6f, 6.4f, 7.6f, 7.8f, 4.8f, 16.2f, 4.8f, 17.6f, 7.6f, 21.6f, 7.6f)
+            poly(21.6f, 7.6f, 21.6f, 20.4f, 2.4f, 20.4f)
+            close()
+            circle(12f, 14f, 4.2f)
+        }
+    }
+
+    /** Bell, notifications. */
+    val Bell: ImageVector = icon("Bell") {
+        stroke(1.6f) {
+            moveTo(5.4f, 17.4f)
+            lineTo(5.4f, 11f)
+            curveToRelative(0f, -3.7f, 2.9f, -6.6f, 6.6f, -6.6f)
+            curveToRelative(3.7f, 0f, 6.6f, 2.9f, 6.6f, 6.6f)
+            lineTo(18.6f, 17.4f)
+            close()
+            poly(3.6f, 17.4f, 20.4f, 17.4f)
+            poly(10f, 19.6f, 14f, 19.6f)
+        }
+    }
+
+    /** Microphone. */
+    val Microphone: ImageVector = icon("Microphone") {
+        stroke(1.6f) {
+            poly(9f, 3.4f, 15f, 3.4f, 15f, 12.4f, 9f, 12.4f)
+            close()
+            moveTo(5.6f, 12f)
+            lineTo(5.6f, 13.4f)
+            curveToRelative(0f, 3.5f, 2.9f, 6.4f, 6.4f, 6.4f)
+            curveToRelative(3.5f, 0f, 6.4f, -2.9f, 6.4f, -6.4f)
+            lineTo(18.4f, 12f)
+            poly(12f, 19.8f, 12f, 22f)
+        }
+    }
+
+    /** Gear, settings. */
+    val Settings: ImageVector = icon("Settings") {
+        solid { circle(12f, 12f, 3.2f) }
+        stroke(1.6f) {
+            circle(12f, 12f, 7.2f)
+            poly(12f, 2.4f, 12f, 5f)
+            poly(12f, 19f, 12f, 21.6f)
+            poly(2.4f, 12f, 5f, 12f)
+            poly(19f, 12f, 21.6f, 12f)
+            poly(5.2f, 5.2f, 7f, 7f)
+            poly(17f, 17f, 18.8f, 18.8f)
+            poly(18.8f, 5.2f, 17f, 7f)
+            poly(7f, 17f, 5.2f, 18.8f)
+        }
+    }
+
+    /** Power symbol. */
+    val Power: ImageVector = icon("Power") {
+        stroke(1.8f) {
+            moveTo(6.6f, 6.4f)
+            arcTo(8f, 8f, 0f, true, false, 17.4f, 6.4f)
+        }
+        stroke(1.8f) { poly(12f, 2.4f, 12f, 11f) }
+    }
+
+    /** Document page (rail "all apps"). */
+    val Document: ImageVector = icon("Document") {
+        stroke(1.5f) {
+            poly(5f, 2.6f, 14.2f, 2.6f)
+            poly(14.2f, 2.6f, 19f, 7.4f)
+            poly(19f, 7.4f, 19f, 21.4f)
+            poly(19f, 21.4f, 5f, 21.4f)
+            close()
+            poly(14.2f, 2.6f, 14.2f, 7.4f, 19f, 7.4f)
+            poly(8f, 12.4f, 16f, 12.4f)
+            poly(8f, 16.4f, 16f, 16.4f)
+        }
+    }
+
+    /** Picture/"photos" placeholder used by tiles without a real asset. */
+    val Photos: ImageVector = icon("Photos") {
+        stroke(1.5f) {
+            rect(2.6f, 4.6f, 21.4f, 19.4f)
+            poly(2.6f, 16f, 9f, 10f, 15f, 16f)
+            poly(13.6f, 14.6f, 17f, 11.2f, 21.4f, 16.4f)
+        }
+        solid { circle(16.6f, 9f, 1.8f) }
+    }
 }
 
 /** 图标渲染入口：统一尺寸与着色。 */

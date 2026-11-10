@@ -78,18 +78,45 @@ object Metro {
     /** Width of the sidebar when collapsed to an icon rail. */
     val NavRailWidth = 48.dp
     val TitleHeight = 33.dp
-    val ToolsHeight = 47.dp
+    val ToolsHeight = 40.dp
     val NavRowHeight = 44.dp
 
     val SortHeight = 57.dp
-    val ToolBarHeight = 48.dp
-    val BottomHeight = 43.dp
+    val ToolBarHeight = 40.dp
+    val BottomHeight = 40.dp
+
+    /** Command bar icon button width; the button itself is full bar height. */
+    val CommandButtonWidth = 56.dp
+
+    /** Horizontal gap between command bar buttons (reference pitch is 56 + 12 = 68dp). */
+    val CommandButtonGap = 6.dp
 
     val TileWidth = 106.dp
     val TileHeight = 68.dp
     val TileGap = 36.dp
     val GridLeft = 24.dp
     val GridTop = 0.dp
+
+    // ---- start screen ------------------------------------------------------
+
+    /**
+     * Side of one 1x1 tile. The reference grid is ~108px cells, so this is the single
+     * knob that scales the whole Start screen.
+     */
+    val StartUnit = 108.dp
+
+    /** Gutter between tiles, matching the thin dark line in the reference. */
+    val StartTileGap = 4.dp
+
+    /** Left icon rail width on the Start screen. */
+    val StartRailWidth = 48.dp
+
+    /** Top offset of the group titles. */
+    val StartContentTop = 90.dp
+
+    /** Gap between the two tile groups. */
+    val StartGroupGap = 91.dp
+
     val LabelGap = 8.dp
     val LabelTail = 8.dp
 
@@ -102,6 +129,14 @@ object Metro {
     /** Horizontal pitch of a tile cell: thumbnail + column gap. */
     val CellWidth = TileWidth + TileGap
 
+    /**
+     * System font stack.
+     *
+     * `FontFamily.SansSerif` on CanvasKit can fall back to downloading Noto glyphs
+     * from Google Fonts, which fails offline and renders CJK text as tofu boxes.
+     * CanvasKit resolves `sans-serif` through the browser, so asking for the generic
+     * family keeps CJK glyphs coming from the platform instead of a remote font.
+     */
     private val sans = FontFamily.SansSerif
 
     val MenuText = TextStyle(fontFamily = sans, fontSize = 12.sp, color = TextPrimary)
@@ -117,4 +152,27 @@ object Metro {
         color = TextPrimary,
     )
     val BarText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
+
+    // ---- start screen ------------------------------------------------------
+
+    val StartGroupTitle = TextStyle(
+        fontFamily = sans,
+        fontSize = 15.sp,
+        color = TextPrimary,
+    )
+
+    val StartTileCaption = TextStyle(
+        fontFamily = sans,
+        fontSize = 11.sp,
+        color = TextPrimary,
+    )
+
+    val StartGlyphLetter = TextStyle(
+        fontFamily = sans,
+        fontSize = 40.sp,
+        color = Color(0xFFFFFFFF),
+    )
+
+    /** Glyphs sit on a coloured tile, so they are plain white/very light. */
+    val StartGlyphTint = Color(0xFFFFFFFF)
 }
