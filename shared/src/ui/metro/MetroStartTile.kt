@@ -70,7 +70,6 @@ fun MetroStartCell(
     ) {
         when {
             tile.mosaic.isNotEmpty() -> MosaicContent(tile)
-            tile.image != null -> PhotoContent(tile)
             else -> GlyphContent(tile, cols, rows)
         }
 
@@ -105,23 +104,6 @@ private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int) {
             } else {
                 Text(tile.label.take(1).uppercase(), style = Metro.StartGlyphLetter)
             }
-        }
-    }
-}
-
-@Composable
-private fun PhotoContent(tile: MetroStartTile) {
-    val res = tile.image?.let { metroThumbnails[it] }
-    if (res != null) {
-        Image(
-            painter = painterResource(res),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(tile.label.take(1).uppercase(), style = Metro.StartGlyphLetter)
         }
     }
 }

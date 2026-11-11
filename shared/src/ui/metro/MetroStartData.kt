@@ -24,7 +24,6 @@ data class MetroStartTile(
     val accent: Color,
     val action: MetroStartAction = MetroStartAction.Launch(label),
     val icon: ImageVector? = null,
-    val image: String? = null,
     val caption: String? = null,
     val mosaic: List<String> = emptyList(),
 )
@@ -66,10 +65,6 @@ object MetroStartData {
     val powerpoint = MetroStartTile(label = "PowerPoint", accent = PptOrange)
     val store = MetroStartTile(label = "Store", accent = MidBlue)
 
-    val photo = MetroStartTile(
-        label = "照片", accent = AccentBlue,
-        action = MetroStartAction.Launch("Photos"), image = "thumb_08", caption = "照片",
-    )
     val twitter = MetroStartTile(label = "Twitter", accent = TwitterBlue)
     val bilibili = MetroStartTile(
         label = "哔哩哔哩动画", accent = BilibiliPink, caption = "哔哩哔哩动画",

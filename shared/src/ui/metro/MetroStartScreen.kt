@@ -226,26 +226,19 @@ private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
 /**
  * Group 2, again six units wide:
  *
- *   photo(4x2)     twitter(2x2)
+ *   files(4x2)     twitter(2x2)
  *   bilibili(4x2)  anime(2x2)
- *   files(4x2)
- *
- * The last band holds a single wide tile, which is a shape Metro allows 鈥?a group
- * does not have to end on a full row.
  */
 @Composable
 private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.photo, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.photo) }
+            MetroStartCell(MetroStartData.files, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.files) }
             MetroStartCell(MetroStartData.twitter, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.twitter) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
             MetroStartCell(MetroStartData.bilibili, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.bilibili) }
             MetroStartCell(MetroStartData.anime, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.anime) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.files, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.files) }
         }
     }
 }
