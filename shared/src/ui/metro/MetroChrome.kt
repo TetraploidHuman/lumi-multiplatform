@@ -2,9 +2,11 @@ package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -22,6 +24,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import org.jetbrains.compose.resources.painterResource
+import org.tetraploid.lumimultiplatform.WindowControls
 
 /** Hover state shared by every interactive chrome element. */
 class HoverState(val interactionSource: MutableInteractionSource, val isHovered: Boolean)
@@ -400,6 +407,86 @@ private fun CommandIcon(icon: ImageVector, iconSize: Dp, tint: Color, onClick: (
 }
 
 // ---------------------------------------------------------------- caption bar
+
+/**
+ * Makes a caption bar area behave like a native title bar.
+ *
+ * This mirrors Compose's own `UndecoratedWindowResizer`: it reads raw pointer events and
+ * the cursor's absolute screen position, then repositions the window from a fixed origin.
+ *
+ * Using a drag gesture's relative movement instead does not work here: the gesture is
+ * measured against the window, and the window moves with the cursor, so the coordinate
+ * space shifts every frame and the offsets stop meaning anything. Reading the cursor from
+ * the OS sidesteps the window's own coordinate space entirely.
+ */
+fun Modifier.captionDragRegion(controls: WindowControls): Modifier = this
+    .pointerInput(controls) {
+        awaitPointerEventScope {
+            // Where the cursor was when the drag began, in screen coordinates.
+            var dragStart: Pair<Float, Float>? = null
+            var wasPressed = false
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val pressed = event.buttons.isPrimaryPressed
+
+                // Capture the origin once, on the transition into pressed.
+                if (pressed && !wasPressed) {
+                    controls.beginMove()
+                    dragStart = controls.pointerOnScreen()
+                }
+                if (!pressed) {
+                    dragStart = null
+                }
+                wasPressed = pressed
+
+                if (pressed && event.type == PointerEventType.Move) {
+                    val start = dragStart
+                    val now = controls.pointerOnScreen()
+                    if (start != null && now != null) {
+                        controls.moveBy(now.first - start.first, now.second - start.second)
+                    }
+                }
+            }
+        }
+    }
+    .pointerInput(controls) {
+        detectTapGestures(onDoubleTap = { controls.toggleMaximize() })
+    }
+
+/**
+ * The app's own title bar.
+ *
+ * A transparent Windows window cannot keep its native caption, so the app draws one.
+ * Every screen uses this same bar, so the buttons do not move when the screen changes.
+ * The buttons drive the host window through [controls], and the empty stretch drags it.
+ */
+@Composable
+fun MetroCaptionBar(
+    controls: WindowControls,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(Metro.TitleHeight)
+            .background(Metro.ChromeBg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .captionDragRegion(controls),
+        )
+        MetroWindowButtons(
+            onMinimize = controls::minimize,
+            onMaximize = controls::toggleMaximize,
+            onRestore = controls::toggleMaximize,
+            onClose = controls::close,
+        )
+    }
+}
 
 /** Window buttons on the right of the caption bar. */
 @Composable

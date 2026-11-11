@@ -42,9 +42,17 @@ enum class MetroWallpaper(val label: String, val resource: DrawableResource) {
     }
 }
 
-/** 全屏壁纸（真实图片，按 cover 方式铺满）。 */
+/**
+ * Full-screen backdrop behind the whole UI.
+ *
+ * On a platform whose compositor blurs the desktop (see [systemBackdropSupported]) the
+ * window itself is transparent and the system already draws the blurred backdrop, so
+ * painting a wallpaper here would cover it up. Everywhere else the wallpaper image is
+ * drawn normally, and the acrylic panel blurs a sample of that same image.
+ */
 @Composable
 fun MetroWallpaperBackground(wallpaper: MetroWallpaper, modifier: Modifier = Modifier) {
+    if (systemBackdropSupported) return
     Image(
         painter = painterResource(wallpaper.resource),
         contentDescription = null,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.WindowControls
 
 /**
  * Windows 10 Mobile style Start screen.
@@ -34,20 +36,28 @@ import androidx.compose.ui.unit.dp
 fun MetroStartScreen(
     wallpaper: MetroWallpaper,
     onOpenFiles: (String?) -> Unit,
+    windowControls: WindowControls = WindowControls.None,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
         MetroWallpaperBackground(wallpaper)
 
         // A light scrim keeps the tiles readable over a bright wallpaper, the same
-        // way the reference dims its photo slightly.
-        Box(Modifier.fillMaxSize().background(Color(0x26000000)))
+        // way the reference dims its photo slightly. Skipped when the system draws the
+        // backdrop: the scrim would tint the Acrylic and dim it unevenly.
+        if (!systemBackdropSupported) {
+            Box(Modifier.fillMaxSize().background(Color(0x26000000)))
+        }
 
-        StartContent(
-            onOpenFiles = onOpenFiles,
-            groupTitles = listOf("高效工作", "浏览"),
-            modifier = Modifier.fillMaxSize(),
-        )
+        Column(Modifier.fillMaxSize()) {
+            // Matches the file browser so switching screens does not move the buttons.
+            MetroCaptionBar(windowControls)
+            StartContent(
+                onOpenFiles = onOpenFiles,
+                groupTitles = listOf("高效工作", "浏览"),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
     }
 }
 
