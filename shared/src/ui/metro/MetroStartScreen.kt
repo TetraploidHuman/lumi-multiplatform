@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -137,7 +139,12 @@ private fun StartContent(
     }
 
     BoxWithConstraints(modifier) {
-        val available = (maxWidth - BoardPadding * 2).coerceAtLeast(1.dp)
+        // Captured here so the nested scroll scope can use them without an implicit
+        // receiver, which `BoxWithConstraintsScope` does not allow there.
+        val viewportWidth = maxWidth
+        val viewportHeight = maxHeight
+
+        val available = (viewportWidth - BoardPadding * 2).coerceAtLeast(1.dp)
 
         // The arrangement is decided on the space that is actually there, so changing
         // [BoardWidthRatio] only resizes the board without also flipping it between one
@@ -148,7 +155,7 @@ private fun StartContent(
         // The ratio is the master knob for how large the board looks: it caps how much
         // of the window the tiles may claim, so a wide desktop window does not stretch
         // them across the whole width.
-        val allowedWidth = (maxWidth * BoardWidthRatio).coerceAtMost(available)
+        val allowedWidth = (viewportWidth * BoardWidthRatio).coerceAtMost(available)
         val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
         val unitsTall = if (sideBySide) {
             maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
@@ -162,7 +169,7 @@ private fun StartContent(
         // and board padding are fixed, so they come off the height budget first.
         val widthUnit = allowedWidth / unitsWide
         val titleLines = if (sideBySide) 1 else 2
-        val heightUnit = (maxHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
+        val heightUnit = (viewportHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
 
         // Flooring at [MinTileUnit] is what keeps a cramped window legible: glyphs and
         // captions are fixed sizes, so a tile smaller than them would overflow instead
@@ -179,27 +186,46 @@ private fun StartContent(
         // are split: centre in a plain Box when it fits, scroll when it does not.
         val boardWidth = unit * unitsWide
         val boardHeight = unit * unitsTall + GroupTitleHeight * titleLines
-        val fitsWidth = boardWidth + BoardPadding * 2 <= maxWidth
-        val fitsHeight = boardHeight + BoardPadding * 2 <= maxHeight
+        val fitsWidth = boardWidth + BoardPadding * 2 <= viewportWidth
+        val fitsHeight = boardHeight + BoardPadding * 2 <= viewportHeight
 
-        when {
-            fitsWidth && fitsHeight -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(Modifier.padding(BoardPadding), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Board(sideBySide, groupTitles, unit, gap, groupGap, open)
-                }
-            }
+        // A scroll modifier measures its content with an unbounded size on that axis, which
+        // also removes the free space `Arrangement` needs to centre. Each axis is therefore
+        // only made scrollable when it actually overflows; enabling both unconditionally is
+        // what pinned the taller stacked board to the top-left once it outgrew the window.
+        val scrollX = rememberScrollState()
+        val scrollY = rememberScrollState()
 
-            else -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState()),
-            ) {
+        // Two distinct layouts rather than one with conditional modifiers. When the board
+        // fits it is centred against the viewport, which needs the column to span it; when
+        // it does not, a scroll modifier takes over and the content simply starts at the
+        // top. Mixing both on one column made the scroll modifier's unbounded measurement
+        // win, which is why the board sat against the top-left instead of centred.
+        val content: @Composable () -> Unit = {
+            Board(sideBySide, groupTitles, unit, gap, groupGap, open)
+        }
+
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+            if (fitsWidth && fitsHeight) {
                 Column(
-                    modifier = Modifier.padding(BoardPadding),
+                    modifier = Modifier.fillMaxSize().padding(BoardPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Board(sideBySide, groupTitles, unit, gap, groupGap, open)
+                    content()
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .then(if (fitsWidth) Modifier.fillMaxWidth() else Modifier)
+                        .then(if (fitsWidth) Modifier else Modifier.horizontalScroll(scrollX))
+                        .verticalScroll(scrollY)
+                        .padding(BoardPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Top,
+                ) {
+                    content()
                 }
             }
         }
@@ -226,7 +252,10 @@ private fun Board(
         }
     } else {
         Column(
-            horizontalAlignment = Alignment.Start,
+            // Fill the available width so the tiles are centred against the window rather
+            // than against the narrower of the two groups' titles.
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(groupGap),
         ) {
             StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
