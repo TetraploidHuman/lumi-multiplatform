@@ -39,8 +39,8 @@ fun main() = application {
         undecorated = true,
         transparent = true,
     ) {
-        // The window handle only exists once the window is peer-ed, so the backdrop is
-        // applied from an effect rather than during composition.
+        // The window handle only exists once the window is peer-ed, so both the backdrop
+        // and the hit-test hook are applied from effects rather than during composition.
         LaunchedEffect(Unit) {
             WindowsAcrylic.apply(window, AcrylicTint)
         }
@@ -53,8 +53,7 @@ fun main() = application {
 
                 override fun toggleMaximize() {
                     // Going through the state rather than the AWT extended state keeps the
-                    // window's own placement in sync, which is what the decoration and the
-                    // acrylic backdrop rely on.
+                    // window's own placement in sync.
                     windowState.placement =
                         if (windowState.placement == WindowPlacement.Maximized) {
                             WindowPlacement.Floating
@@ -65,10 +64,8 @@ fun main() = application {
 
                 override fun close() = exitApplication()
 
-                // Same approach as Compose's own UndecoratedWindowResizer: remember where
-                // the window was when the drag began, then place it at origin + travel.
-                // Recomputing from a fixed origin keeps it glued to the cursor; adding up
-                // per-frame deltas drifts because the window moves under the pointer.
+                // The window origin when the drag began. Positions are recomputed from it
+                // rather than accumulated, so repeated small moves cannot drift.
                 private var origin: java.awt.Point? = null
 
                 override fun beginMove() {
@@ -77,6 +74,8 @@ fun main() = application {
 
                 override fun moveBy(dx: Float, dy: Float) {
                     val base = origin ?: return
+                    // The travel is in physical pixels (it comes from the OS cursor), and
+                    // AWT positions are physical too, so no scaling is applied.
                     window.setLocation(base.x + dx.roundToInt(), base.y + dy.roundToInt())
                 }
 

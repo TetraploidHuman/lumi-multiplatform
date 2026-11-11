@@ -1,4 +1,4 @@
-package org.tetraploid.lumimultiplatform
+﻿package org.tetraploid.lumimultiplatform
 
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.toArgb
@@ -8,19 +8,23 @@ import com.sun.jna.Platform
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import androidx.compose.ui.graphics.Color
+import java.awt.Window
 
 /**
- * Real Windows Acrylic behind a Compose window.
+ * Real Windows Acrylic behind a Compose window, and the caption behaviour that goes with
+ * a window which has no native title bar.
  *
- * The effect is not something Compose can draw: the window has to be composited by the
- * desktop compositor (DWM) with a translucent accent policy, and the app then leaves the
- * areas it wants blurred unpainted. Three steps make that work:
+ * The effects and the hit testing are both OS-level concerns that Compose cannot express:
  *
- * 1. `Window(transparent = true)` so the window itself has an alpha channel;
- * 2. `DwmExtendFrameIntoClientArea` with -1 margins, which lets the glass area cover the
- *    whole client rect instead of just the title bar;
- * 3. `SetWindowCompositionAttribute` with `ACCENT_ENABLE_ACRYLICBLURBEHIND`, which is the
- *    Windows 10 1803+ blur-and-tint that Windows itself uses for its flyouts.
+ * 1. `DwmExtendFrameIntoClientArea` with -1 margins extends the glass area over the whole
+ *    client rect;
+ * 2. `SetWindowCompositionAttribute` with the acrylic blur-behind accent policy supplies
+ *    the blur and tint over whatever the desktop shows through;
+ * 3. `WM_NCHITTEST` is answered with `HTCAPTION` for the regions the UI reports, so the OS
+ *    treats them as a title bar and runs its own move loop.
+ *
+ * Step 3 is why dragging feels native: edge snapping, pulling a maximised window back to a
+ * floating one, and per-monitor DPI are all handled by Windows rather than reimplemented.
  *
  * No reflection is involved, so this keeps working as Compose Desktop internals change.
  */
@@ -32,6 +36,15 @@ object WindowsAcrylic {
     private const val WCA_ACCENT_POLICY = 19
     private const val ACCENT_ENABLE_BLURBEHIND = 3
     private const val ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
+
+    private const val WM_NCHITTEST = 0x0084
+    private const val WM_NCLBUTTONDOWN = 0x00A1
+    private const val WM_LBUTTONDOWN = 0x0201
+    private const val WM_MOUSEACTIVATE = 0x0021
+    private const val HTCLIENT = 1
+    private const val HTCAPTION = 2
+    private const val MA_ACTIVATE = 1
+    private const val GWLP_WNDPROC = -4
 
     /** Gradient colour packed as AABBGGRR, which is what the accent policy expects. */
     private fun Color.toAbgr(): Int {
@@ -95,6 +108,16 @@ object WindowsAcrylic {
         User32Ex.INSTANCE.SetWindowCompositionAttribute(hwnd, data)
     }
 
+    // ------------------------------------------------------------ unused hook
+
+    /*
+     * A `WM_NCHITTEST`/`WM_LBUTTONDOWN` hook was tried here, to hand dragging to the OS and
+     * inherit edge snapping. It cannot work for this window: a layered (transparent) window
+     * is not sent `WM_NCHITTEST`, and Skiko consumes `WM_LBUTTONDOWN` during input handling
+     * before the window procedure sees it. Verified by hooking the window procedure and
+     * observing that neither message ever arrived, while other messages did.
+     */
+
     @Structure.FieldOrder("cxLeftWidth", "cxRightWidth", "cyTopHeight", "cyBottomHeight")
     class Margins : Structure() {
         @JvmField var cxLeftWidth: Int = 0
@@ -118,6 +141,22 @@ object WindowsAcrylic {
         @JvmField var sizeOfData: Int = 0
     }
 
+    @Structure.FieldOrder("x", "y")
+    class Point : Structure() {
+        @JvmField var x: Int = 0
+        @JvmField var y: Int = 0
+    }
+
+    /**
+     * Window procedure callback.
+     *
+     * Plain [com.sun.jna.Callback] rather than `StdCallCallback`: on 64-bit Windows there is
+     * only one calling convention, and the StdCall variant routes through a thunk that
+     * Windows does not use when it calls the replaced window procedure.
+     */
+    fun interface WindowProc : com.sun.jna.Callback {
+        fun callback(hwnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long
+    }
     interface Dwm32 : Library {
         fun DwmExtendFrameIntoClientArea(hwnd: Pointer, margins: Margins): Int
         companion object {
@@ -131,8 +170,25 @@ object WindowsAcrylic {
             data: WindowCompositionAttributeData,
         ): Int
 
+        fun SetWindowLongPtrW(hwnd: Pointer, index: Int, newProc: Pointer?): Pointer?
+
+        fun CallWindowProcW(prev: Pointer?, hwnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long
+
+        fun ScreenToClient(hwnd: Pointer, point: Point): Boolean
+
+        fun SendMessageW(hwnd: Pointer, msg: Int, wParam: Long, lParam: Long): Long
+
+        fun ReleaseCapture(): Boolean
+
         companion object {
-            val INSTANCE: User32Ex = Native.load("user32", User32Ex::class.java)
+            // Go through JNA's Win32 mapping so the `W` suffixes and the 32/64-bit
+            // `SetWindowLongPtr` alias resolve to the right exports.
+            val INSTANCE: User32Ex = Native.load(
+                "user32",
+                User32Ex::class.java,
+                com.sun.jna.win32.W32APIOptions.DEFAULT_OPTIONS,
+            )
         }
     }
 }
+

@@ -4,26 +4,30 @@ package org.tetraploid.lumimultiplatform
  * Window commands the app's own caption bar can issue.
  *
  * A transparent Windows window cannot keep its native title bar, so the UI draws one and
- * must drive the real window itself. Compose Desktop has no title-bar API, only
- * `UndecoratedWindowDecoration` for resize borders, so moving is done the same way that
- * decoration does it: track the pointer and reposition the window from a fixed origin.
+ * drives the window itself.
+ *
+ * Dragging is done in the app rather than delegated to the OS. The OS route would give
+ * edge snapping for free, but it needs a press routed to a caption hit test, and a
+ * transparent Compose window never receives one: `WM_NCHITTEST` is not sent to a layered
+ * window, and `WM_LBUTTONDOWN` is consumed by Skiko's input handling before the window
+ * procedure sees it.
  */
 interface WindowControls {
     fun minimize()
     fun toggleMaximize()
     fun close()
 
-    /** Records the window's current position as the origin of a drag. */
+    /** Records the window and pointer positions at the start of a drag. */
     fun beginMove()
 
     /**
-     * Places the window at `origin + (pointer - pointerAtDragStart)`.
+     * Re-places the window from the drag origin, given the cursor's total travel.
      *
-     * [dx] and [dy] are the cursor's total travel in screen pixels since the drag began.
+     * [dx] and [dy] are measured in physical screen pixels from the drag's start.
      */
     fun moveBy(dx: Float, dy: Float)
 
-    /** The cursor's position in screen pixels, or null when unavailable. */
+    /** The cursor's position in physical screen pixels, or null when unavailable. */
     fun pointerOnScreen(): Pair<Float, Float>?
 
     companion object {

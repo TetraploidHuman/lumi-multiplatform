@@ -215,7 +215,7 @@ private fun CaptionBar(state: MetroState, windowControls: WindowControls) {
     ) {
         Spacer(Modifier.width(12.dp))
         WallpaperLabel(state)
-        // The empty stretch either side of the label is the window's drag handle.
+        // Everything between the label and the buttons is the window's drag handle.
         Box(
             Modifier
                 .weight(1f)

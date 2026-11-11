@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -33,12 +32,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -411,40 +413,39 @@ private fun CommandIcon(icon: ImageVector, iconSize: Dp, tint: Color, onClick: (
 /**
  * Makes a caption bar area behave like a native title bar.
  *
- * This mirrors Compose's own `UndecoratedWindowResizer`: it reads raw pointer events and
- * the cursor's absolute screen position, then repositions the window from a fixed origin.
+ * The drag is driven from here because the OS cannot be given one: a transparent Compose
+ * window never receives a caption hit test, so Windows never learns the press happened.
  *
- * Using a drag gesture's relative movement instead does not work here: the gesture is
- * measured against the window, and the window moves with the cursor, so the coordinate
- * space shifts every frame and the offsets stop meaning anything. Reading the cursor from
- * the OS sidesteps the window's own coordinate space entirely.
+ * The window position is recomputed from a fixed origin plus the cursor's *absolute* screen
+ * position. A gesture's own delta cannot be used, because the gesture is measured against
+ * the window and the window moves with the cursor, so its coordinate space shifts every
+ * frame. Reading the cursor from the OS also keeps the window under the pointer when it
+ * crosses to a monitor with different scaling.
  */
 fun Modifier.captionDragRegion(controls: WindowControls): Modifier = this
     .pointerInput(controls) {
         awaitPointerEventScope {
-            // Where the cursor was when the drag began, in screen coordinates.
-            var dragStart: Pair<Float, Float>? = null
+            var startPointer: Pair<Float, Float>? = null
             var wasPressed = false
 
             while (true) {
                 val event = awaitPointerEvent()
                 val pressed = event.buttons.isPrimaryPressed
 
-                // Capture the origin once, on the transition into pressed.
                 if (pressed && !wasPressed) {
                     controls.beginMove()
-                    dragStart = controls.pointerOnScreen()
+                    startPointer = controls.pointerOnScreen()
                 }
                 if (!pressed) {
-                    dragStart = null
+                    startPointer = null
                 }
                 wasPressed = pressed
 
-                if (pressed && event.type == PointerEventType.Move) {
-                    val start = dragStart
+                val origin = startPointer
+                if (pressed && origin != null && event.type == PointerEventType.Move) {
                     val now = controls.pointerOnScreen()
-                    if (start != null && now != null) {
-                        controls.moveBy(now.first - start.first, now.second - start.second)
+                    if (now != null) {
+                        controls.moveBy(now.first - origin.first, now.second - origin.second)
                     }
                 }
             }
