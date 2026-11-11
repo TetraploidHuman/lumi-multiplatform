@@ -299,7 +299,7 @@ private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
  * Group 2, again six units wide:
  *
  *   files(4x2)     twitter(2x2)
- *   bilibili(4x2)  anime(2x2)
+ *   anime(2x2)     bilibili(4x2)
  */
 @Composable
 private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
@@ -309,8 +309,8 @@ private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
             MetroStartCell(MetroStartData.twitter, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.twitter) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.bilibili, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.bilibili) }
             MetroStartCell(MetroStartData.anime, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.anime) }
+            MetroStartCell(MetroStartData.bilibili, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.bilibili) }
         }
     }
 }
