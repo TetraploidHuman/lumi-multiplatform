@@ -25,39 +25,33 @@ private enum class Screen { Start, Files }
  *
  * Starts on the Metro Start screen; tapping the file browser tile transitions to
  * the Metroversal file browser.
- *
- * @param windowControls drives the host window from the app's own caption bar
  */
 @Composable
-fun App(windowControls: WindowControls = WindowControls.None) {
+fun App() {
     var screen by remember { mutableStateOf(Screen.Start) }
     var filesNav by remember { mutableStateOf<String?>(null) }
 
-    Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = screen,
-            transitionSpec = {
-                fadeIn(tween(280)).togetherWith(fadeOut(tween(180)))
-            },
-            label = "screen",
-        ) { current ->
-            when (current) {
-                Screen.Start -> MetroStartScreen(
-                    wallpaper = MetroWallpaper.default,
-                    onOpenFiles = { nav ->
-                        filesNav = nav
-                        screen = Screen.Files
-                    },
-                    windowControls = windowControls,
-                )
+    AnimatedContent(
+        targetState = screen,
+        transitionSpec = {
+            fadeIn(tween(280)).togetherWith(fadeOut(tween(180)))
+        },
+        label = "screen",
+    ) { current ->
+        when (current) {
+            Screen.Start -> MetroStartScreen(
+                wallpaper = MetroWallpaper.default,
+                onOpenFiles = { nav ->
+                    filesNav = nav
+                    screen = Screen.Files
+                },
+            )
 
-                Screen.Files -> MetroversalScreen(
-                    wallpaper = MetroWallpaper.default,
-                    initialNav = filesNav,
-                    windowControls = windowControls,
-                    onExitToStart = { screen = Screen.Start },
-                )
-            }
+            Screen.Files -> MetroversalScreen(
+                wallpaper = MetroWallpaper.default,
+                initialNav = filesNav,
+                onExitToStart = { screen = Screen.Start },
+            )
         }
     }
 }

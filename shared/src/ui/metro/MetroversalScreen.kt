@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
-import org.tetraploid.lumimultiplatform.WindowControls
 import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 
 /**
@@ -72,7 +71,6 @@ fun MetroversalScreenPreview() {
 fun MetroversalScreen(
     wallpaper: MetroWallpaper,
     initialNav: String? = null,
-    windowControls: WindowControls = WindowControls.None,
     onExitToStart: (() -> Unit)? = null,
 ) {
     val state = rememberMetroState()
@@ -101,39 +99,33 @@ fun MetroversalScreen(
         Box(Modifier.fillMaxSize()) {
             MetroWallpaperBackground(wallpaper)
 
-            Column(Modifier.fillMaxSize()) {
-                // The caption bar spans the full window width and sits above the panel,
-                // the way a real title bar does. On a transparent Windows window it is
-                // the only title bar there is.
-                CaptionBar(state, windowControls)
+            Row(Modifier.fillMaxSize()) {
+                AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, onExitToStart)
 
-                Row(Modifier.fillMaxSize()) {
-                    AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, onExitToStart)
-
-                    Column(Modifier.fillMaxSize().background(Metro.ContentBg)) {
-                        MetroCommandBar(
-                            crumbs = state.crumbs,
-                            onCrumb = state::navigateToCrumb,
-                            onRefresh = state::refresh,
-                            onNew = state::newFolder,
-                            onSort = state::toggleSort,
-                            onSearch = { state.toast("Search") },
-                            onMore = { state.toast("More") },
-                        )
-                        MetroSortRow(state.sortLabel, state.sortAscending, state::toggleSort)
-                        Box(Modifier.fillMaxWidth().weight(1f)) {
-                            MetroTileGrid(state)
-                        }
-                        MetroBottomBar(
-                            actions = MetroData.bottomActions,
-                            selectedAction = state.bottomAction,
-                            itemCount = state.visibleTiles.size,
-                            listView = state.listView,
-                            onAction = state::selectBottomAction,
-                            onToggleView = { state.listView = it },
-                            onCollapse = { state.toast("Collapse") },
-                        )
+                Column(Modifier.fillMaxSize().background(Metro.ContentBg)) {
+                    CaptionBar(state)
+                    MetroCommandBar(
+                        crumbs = state.crumbs,
+                        onCrumb = state::navigateToCrumb,
+                        onRefresh = state::refresh,
+                        onNew = state::newFolder,
+                        onSort = state::toggleSort,
+                        onSearch = { state.toast("Search") },
+                        onMore = { state.toast("More") },
+                    )
+                    MetroSortRow(state.sortLabel, state.sortAscending, state::toggleSort)
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        MetroTileGrid(state)
                     }
+                    MetroBottomBar(
+                        actions = MetroData.bottomActions,
+                        selectedAction = state.bottomAction,
+                        itemCount = state.visibleTiles.size,
+                        listView = state.listView,
+                        onAction = state::selectBottomAction,
+                        onToggleView = { state.listView = it },
+                        onCollapse = { state.toast("Collapse") },
+                    )
                 }
             }
 
@@ -152,27 +144,18 @@ private fun AcrylicNavPanel(
     collapse: Float,
     onHome: (() -> Unit)? = null,
 ) {
-        // When the system draws the backdrop the panel must stay unpainted so the
-        // Acrylic shows through; elsewhere the panel paints its own blurred sample of
-        // the wallpaper.
-        val backdrop = if (systemBackdropSupported) {
-            Modifier
-        } else {
-            Modifier.drawBehind {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .fillMaxHeight()
+            .clipToBounds()
+            .drawBehind {
                 drawAcrylic(
                     rect = Rect(0f, 0f, size.width, size.height),
                     wallpaper = wallpaper,
                 )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .width(width)
-                .fillMaxHeight()
-                .clipToBounds()
-                .then(backdrop),
-        ) {
+            },
+    ) {
         Column(Modifier.fillMaxSize()) {
             // Title row keeps the hamburger at a fixed spot; only the File label
             // fades, so the button does not jump when collapsing.
@@ -205,7 +188,7 @@ private fun AcrylicNavPanel(
 }
 
 @Composable
-private fun CaptionBar(state: MetroState, windowControls: WindowControls) {
+private fun CaptionBar(state: MetroState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -215,21 +198,16 @@ private fun CaptionBar(state: MetroState, windowControls: WindowControls) {
     ) {
         Spacer(Modifier.width(12.dp))
         WallpaperLabel(state)
-        // Everything between the label and the buttons is the window's drag handle.
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .captionDragRegion(windowControls),
-        )
+        Spacer(Modifier.weight(1f))
         MetroWindowButtons(
-            onMinimize = windowControls::minimize,
-            onMaximize = windowControls::toggleMaximize,
-            onRestore = windowControls::toggleMaximize,
-            onClose = windowControls::close,
+            onMinimize = { state.toast("Minimize") },
+            onMaximize = { state.toast("Maximize") },
+            onRestore = { state.toast("Restore") },
+            onClose = { state.toast("Close") },
         )
     }
 }
+
 @Composable
 private fun WallpaperLabel(state: MetroState) {
     MetroHoverBox(
