@@ -175,16 +175,16 @@ private fun StartContent(
                         horizontalArrangement = Arrangement.spacedBy(groupGap),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        StartGroup(groupTitles[0], unit) { WorkTiles(unit, gap, open) }
-                        StartGroup(groupTitles[1], unit) { BrowseTiles(unit, gap, open) }
+                        StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
+                        StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
                     }
                 } else {
                     Column(
                         horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(groupGap),
                     ) {
-                        StartGroup(groupTitles[0], unit) { WorkTiles(unit, gap, open) }
-                        StartGroup(groupTitles[1], unit) { BrowseTiles(unit, gap, open) }
+                        StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
+                        StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
                     }
                 }
             }
@@ -254,14 +254,12 @@ private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
 @Composable
 private fun StartGroup(
     title: String,
-    unit: Dp,
     content: @Composable () -> Unit,
 ) {
     Column {
         Text(
             text = title,
             style = Metro.StartGroupTitle,
-            fontSize = Metro.StartGroupTitle.fontSize * (unit / 84.dp).coerceIn(0.6f, 1.4f),
             modifier = Modifier.padding(bottom = GroupTitleGap),
         )
         content()
