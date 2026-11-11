@@ -1,6 +1,7 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -89,12 +92,14 @@ private const val BoardWidthRatio = 0.62f
 private val MaxTileUnit = 96.dp
 
 /**
- * Narrowest window that still shows both groups side by side.
+ * Lower bound on a 1x1 tile.
  *
- * Low enough that an ordinary desktop window keeps the reference proportions rather
- * than collapsing to a single column.
+ * [BoardWidthRatio] exists to stop tiles stretching on a wide desktop window. Applied
+ * to a narrow one it does the opposite and starves the board: the tiles shrink until
+ * the fixed-size glyphs and captions no longer fit inside them, which showed up as
+ * tiny tiles with oversized letters. Flooring the tile size keeps them legible.
  */
-private val MinSideBySideUnit = 56.dp
+private val MinTileUnit = 56.dp
 
 /** A group title line plus the gap under it. */
 private val GroupTitleHeight = 30.dp
@@ -138,12 +143,12 @@ private fun StartContent(
         // [BoardWidthRatio] only resizes the board without also flipping it between one
         // and two columns.
         val sideBySideUnits = GROUP_UNITS * 2 + GROUP_GAP_RATIO
-        val sideBySide = available / sideBySideUnits >= MinSideBySideUnit
+        val sideBySide = available / sideBySideUnits >= MinTileUnit
 
         // The ratio is the master knob for how large the board looks: it caps how much
         // of the window the tiles may claim, so a wide desktop window does not stretch
         // them across the whole width.
-        val boardWidth = (maxWidth * BoardWidthRatio).coerceAtMost(available)
+        val allowedWidth = (maxWidth * BoardWidthRatio).coerceAtMost(available)
         val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
         val unitsTall = if (sideBySide) {
             maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
@@ -155,39 +160,77 @@ private fun StartContent(
         // Taking the smaller keeps tiles square 鈥?sizing off the width alone is what
         // made a narrow window produce tiles taller than the viewport. The title lines
         // and board padding are fixed, so they come off the height budget first.
-        val widthUnit = boardWidth / unitsWide
+        val widthUnit = allowedWidth / unitsWide
         val titleLines = if (sideBySide) 1 else 2
         val heightUnit = (maxHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
-        val unit = minOf(widthUnit, heightUnit, MaxTileUnit).coerceAtLeast(1.dp)
+
+        // Flooring at [MinTileUnit] is what keeps a cramped window legible: glyphs and
+        // captions are fixed sizes, so a tile smaller than them would overflow instead
+        // of just looking small. The floor can ask for more room than the window has,
+        // which is why the board is allowed to scroll below.
+        val unit = minOf(widthUnit, heightUnit, MaxTileUnit).coerceIn(MinTileUnit, MaxTileUnit)
 
         val gap = unit * TILE_GAP_RATIO
         val groupGap = unit * GROUP_GAP_RATIO
 
-        // The unit is capped by the height budget, so the board always fits and can
-        // simply be centred. Nothing here needs to scroll.
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                modifier = Modifier.padding(BoardPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (sideBySide) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(groupGap),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
-                        StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
-                    }
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(groupGap),
-                    ) {
-                        StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
-                        StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
-                    }
+        // The board may now be larger than the window, so it has to be scrollable while
+        // still centring whenever it does fit. A scrollable column is measured with an
+        // unbounded height, which would defeat `Arrangement.Center`, so the two cases
+        // are split: centre in a plain Box when it fits, scroll when it does not.
+        val boardWidth = unit * unitsWide
+        val boardHeight = unit * unitsTall + GroupTitleHeight * titleLines
+        val fitsWidth = boardWidth + BoardPadding * 2 <= maxWidth
+        val fitsHeight = boardHeight + BoardPadding * 2 <= maxHeight
+
+        when {
+            fitsWidth && fitsHeight -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(Modifier.padding(BoardPadding), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Board(sideBySide, groupTitles, unit, gap, groupGap, open)
                 }
             }
+
+            else -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                Column(
+                    modifier = Modifier.padding(BoardPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Board(sideBySide, groupTitles, unit, gap, groupGap, open)
+                }
+            }
+        }
+    }
+}
+
+/** The groups, arranged side by side or stacked. */
+@Composable
+private fun Board(
+    sideBySide: Boolean,
+    groupTitles: List<String>,
+    unit: Dp,
+    gap: Dp,
+    groupGap: Dp,
+    open: (MetroStartTile) -> Unit,
+) {
+    if (sideBySide) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(groupGap),
+            verticalAlignment = Alignment.Top,
+        ) {
+            StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
+            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
+        }
+    } else {
+        Column(
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(groupGap),
+        ) {
+            StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
+            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
         }
     }
 }
