@@ -31,6 +31,12 @@ data class MetroTile(
     val children: List<MetroTile> = emptyList(),
     /** 在所属文件夹里的录入次序，数值越大越晚创建。只在按日期排序时参与比较。 */
     val created: Int = 0,
+    /**
+     * 文件内容；仅代码文件有值，目录与其余类型为 null。
+     *
+     * 编辑器打开文件时需要它，因此内容跟着文件走，而不是另建一张表。
+     */
+    val source: String? = null,
 ) {
     val isFolder: Boolean get() = kind == MetroFileKind.Folder
 
@@ -48,8 +54,9 @@ data class MetroTile(
                 children = children.mapIndexed { index, tile -> tile.copy(created = index + 1) },
             )
 
-        /** 源码文件。 */
-        fun code(name: String) = MetroTile(name, MetroFileKind.Code, detail = "Lumi source")
+        /** 源码文件；内容由 [sampleSource] 按文件名生成。 */
+        fun code(name: String) =
+            MetroTile(name, MetroFileKind.Code, detail = "Lumi source", source = sampleSource(name))
 
         /** 纯文本文档。 */
         fun text(name: String, detail: String = "Text document") =
@@ -125,6 +132,151 @@ data class MetroLocation(
  */
 fun List<MetroTile>.sortedByNewest(): List<MetroTile> =
     sortedWith(compareByDescending { it.created })
+
+/**
+ * 为示例文件生成一段可读的源码。
+ *
+ * 目录数据是手写的，没有真实文件内容；编辑器需要看到东西，
+ * 因此按文件名挑一段有代表性的示例，而不是给每个文件都塞同一段文本。
+ * 未知文件名回落到一段最小的模块骨架。
+ */
+private fun sampleSource(fileName: String): String = when (fileName) {
+    "main.lumi" -> """
+        // Lumi 入口：把词法分析、语法分析与虚拟机串起来
+        module main
+
+        import std.console
+        import lumi.lexer
+        import lumi.parser
+        import lumi.vm
+
+        const greeting = "Hello, Windows 10 Mobile"
+
+        fun main() {
+            console.println(greeting)
+
+            val samples = [0x1F, 42, 3.14, 1_000]
+            for (value in samples) {
+                console.println("value = " + value)
+            }
+
+            runPipeline()
+        }
+
+        // 一条完整的编译链路：源码 -> token -> 语法树 -> 字节码
+        fun runPipeline() {
+            val source = "fun twice(x: Int) = x * 2"
+            val tokens = Lexer(source).tokenize()
+            val module = Parser(tokens).parseModule()
+            val bytecode = Compiler(module).emit()
+            Vm().run(bytecode)
+        }
+    """.trimIndent()
+
+    "lexer.lumi" -> """
+        // 词法分析：把源码切成 token
+        module lumi.lexer
+
+        enum TokenKind {
+            Identifier, Keyword, Number, String, Comment, Symbol
+        }
+
+        class Token(val kind: TokenKind, val text: String, val offset: Int)
+
+        class Lexer(private val source: String) {
+            fun tokenize(): List<Token> {
+                val tokens = []
+                var index = 0
+                while (index < source.length) {
+                    val next = readToken(index)
+                    if (next != null) {
+                        tokens = tokens + next
+                        index = next.offset + next.text.length
+                    } else {
+                        index = index + 1
+                    }
+                }
+                return tokens
+            }
+
+            fun readToken(index: Int): Token? {
+                val c = source[index]
+                return when {
+                    c == '/' -> readComment(index)
+                    c == '"' -> readString(index)
+                    c >= '0' && c <= '9' -> readNumber(index)
+                    isIdentifierStart(c) -> readIdentifier(index)
+                    else -> null
+                }
+            }
+        }
+    """.trimIndent()
+
+    "parser.lumi" -> """
+        // 语法分析：token 流 -> 抽象语法树
+        module lumi.parser
+
+        import lumi.lexer
+        import lumi.ast
+
+        class Parser(private val tokens: List<Token>) {
+            private var cursor = 0
+
+            fun parseModule(): Module {
+                val declarations = []
+                while (cursor < tokens.size) {
+                    declarations = declarations + parseDeclaration()
+                }
+                return Module(declarations)
+            }
+
+            private fun parseDeclaration(): Declaration = when (peek()) {
+                "module" -> parseModuleHeader()
+                "import" -> parseImport()
+                "fun" -> parseFunction()
+                "class" -> parseClass()
+                else -> parseConstant()
+            }
+        }
+    """.trimIndent()
+
+    "vm.lumi" -> """
+        // 虚拟机：执行字节码
+        module lumi.vm
+
+        import std.console
+        import lumi.bytecode
+
+        class Vm {
+            private val stack = []
+
+            fun run(program: Bytecode) {
+                for (instruction in program.instructions) {
+                    when (instruction.op) {
+                        "push" -> stack = stack + instruction.argument
+                        "add" -> binary { a, b -> a + b }
+                        "mul" -> binary { a, b -> a * b }
+                        "print" -> console.println(stack.pop())
+                        else -> error("unknown opcode: " + instruction.op)
+                    }
+                }
+            }
+
+            private fun binary(apply: (Int, Int) -> Int) {
+                val b = stack.pop()
+                val a = stack.pop()
+                stack = stack + apply(a, b)
+            }
+        }
+    """.trimIndent()
+
+    else -> """
+        // ${fileName}
+        module ${fileName.substringBefore('.').replace('-', '_')}
+
+        // 这个文件还没有实现。
+    """.trimIndent()
+}
 
 object MetroData {
 
@@ -230,21 +382,27 @@ object MetroData {
     /**
      * 「项目」页默认展示的项目。
      *
-     * 这些是项目而不是文件夹：点开之后才进入各自仓库的文件树，
-     * 因此列表与 [projects] 的目录结构并行存在，两处各自服务一种用途。
+     * 项目只有一层：每个项目直接持有一组文件，编辑器把它们排成标签页。
+     * 目录树（[MetroTile]）仍用于侧栏里浏览系统盘那种场合，
+     * 但项目不再借用它。
      *
-     * 运行时的新增与删除由 [MetroState] 维护的可变列表负责，
-     * 这里只提供初始内容。
+     * 运行时的新增由 [MetroState] 维护的可变列表负责，这里只提供初始内容。
      */
     val defaultProjects: List<MetroProject> = listOf(
         MetroProject(
             name = "Lumi",
             summary = "Lumi 语言的主仓库：词法、语法、字节码与虚拟机。",
-            languages = "Kotlin、Gradle",
+            languages = "Kotlin、Lumi",
             updated = "2 小时前",
             accent = Color(0xFF4A9BD8),
-            root = lumiRepo,
-            fileCount = countFiles(lumiRepo),
+            files = listOf(
+                lumiFile("main.lumi"),
+                lumiFile("lexer.lumi"),
+                lumiFile("parser.lumi"),
+                lumiFile("bytecode.lumi"),
+                lumiFile("vm.lumi"),
+                lumiFile("stdlib.lumi"),
+            ),
         ),
         MetroProject(
             name = "lumi-compiler",
@@ -252,8 +410,12 @@ object MetroData {
             languages = "Kotlin、Gradle",
             updated = "昨天",
             accent = Color(0xFF39825A),
-            root = compilerRepo,
-            fileCount = countFiles(compilerRepo),
+            files = listOf(
+                lumiFile("Codegen.kt"),
+                lumiFile("Optimizer.kt"),
+                lumiFile("Linker.kt"),
+                lumiFile("build.gradle.kts"),
+            ),
         ),
         MetroProject(
             name = "lumi-editor",
@@ -261,10 +423,17 @@ object MetroData {
             languages = "Kotlin、TOML",
             updated = "3 天前",
             accent = Color(0xFF7160E8),
-            root = editorRepo,
-            fileCount = countFiles(editorRepo),
+            files = listOf(
+                lumiFile("MetroChrome.kt"),
+                lumiFile("MetroState.kt"),
+                lumiFile("CodeEditor.kt"),
+                lumiFile("Highlighter.kt"),
+            ),
         ),
     )
+
+    /** 一个带示例源码的项目文件。 */
+    private fun lumiFile(name: String) = MetroProjectFile(name, sampleSource(name))
 
     /**
      * 新建项目的可选强调色，按顺序取用，避免新建的卡片都长一个样。
@@ -277,10 +446,6 @@ object MetroData {
         Color(0xFFD76789),
         Color(0xFF76B900),
     )
-
-    /** 一个仓库里的文件总数（递归统计叶子节点）。 */
-    private fun countFiles(tile: MetroTile): Int =
-        if (tile.isFolder) tile.children.sumOf(::countFiles) else 1
 
     // ---------------------------------------------------------------- 文档
 

@@ -102,15 +102,6 @@ class MetroState(private val scope: CoroutineScope) {
     private val trails = mutableStateMapOf<MetroPage, FolderTrail>()
 
     /**
-     * 「项目」页当前打开的项目名；null 表示停在项目卡片列表。
-     *
-     * 项目页有两级：卡片列表 → 某个项目的文件树。用这个名字区分，
-     * 其余页面永远为 null，因此不需要再引入一套平行的层级模型。
-     */
-    var openProject by mutableStateOf<String?>(null)
-        private set
-
-    /**
      * 项目卡片列表。
      *
      * 新建项目会往这里追加一张卡片，因此它是可变状态；
@@ -121,9 +112,6 @@ class MetroState(private val scope: CoroutineScope) {
     }
 
     val projectCards: List<MetroProject> get() = projects
-
-    /** 「项目」页此刻是否在展示卡片列表（而不是项目内的文件树）。 */
-    val onProjectList: Boolean get() = openProject == null
 
     /**
      * 新建项目的对话框是否打开，以及里面正在填写的名字。
@@ -159,8 +147,8 @@ class MetroState(private val scope: CoroutineScope) {
     /**
      * 用对话框里填好的名字新建项目。
      *
-     * 名字非法时什么都不做（按钮此时也是禁用的），
-     * 因此这里不必重复报错。
+     * 新项目是空的（没有文件），因此进入编辑器后显示空状态引导。
+     * 名字非法时什么都不做（按钮此时也是禁用的）。
      */
     fun confirmNewProject() {
         if (!canCreateProject) return
@@ -172,8 +160,6 @@ class MetroState(private val scope: CoroutineScope) {
             languages = "Kotlin",
             updated = "刚刚",
             accent = MetroData.projectAccents[index % MetroData.projectAccents.size],
-            root = MetroTile.folder(name),
-            fileCount = 0,
         )
         projects += project
         dismissNewProjectDialog()
@@ -192,23 +178,33 @@ class MetroState(private val scope: CoroutineScope) {
     val recentProject: MetroProject?
         get() = lastOpenedProject?.let { name -> projects.firstOrNull { it.name == name } }
 
-    /** 打开一个项目的文件树。 */
-    fun enterProject(project: MetroProject) {
-        openProject = project.name
-        lastOpenedProject = project.name
-        trails[MetroPage.Projects] =
-            FolderTrail(listOf(MetroLocation.root(project.name, project.root.children)), 0)
-        selectedTile = null
-        direction = NavDirection.Forward
+    // ---- 编辑器 ----------------------------------------------------------
+
+    /** 当前项目里的全部文件，顺序即标签页顺序。 */
+    val projectFiles: List<MetroProjectFile> get() = recentProject?.files.orEmpty()
+
+    /** 编辑器当前选中的文件名；空表示还没选，此时看第一个。 */
+    var activeFileId by mutableStateOf<String?>(null)
+
+    /** 选中 [name] 对应的文件作为编辑目标。 */
+    fun selectFile(name: String) {
+        activeFileId = name
     }
 
-    /** 从项目文件树退回卡片列表。 */
-    fun closeProject() {
-        if (openProject == null) return
-        openProject = null
-        trails.remove(MetroPage.Projects)
-        selectedTile = null
-        direction = NavDirection.Back
+    /** 当前正在编辑的文件；未选择时退回第一个。 */
+    val activeFile: MetroProjectFile?
+        get() = projectFiles.firstOrNull { it.name == activeFileId } ?: projectFiles.firstOrNull()
+
+    /**
+     * 打开一个项目。
+     *
+     * 项目只有一层：点开卡片直接进入编辑器，把它的文件排成标签页，
+     * 不再经过任何文件夹层级。
+     */
+    fun enterProject(project: MetroProject) {
+        lastOpenedProject = project.name
+        activeFileId = project.files.firstOrNull()?.name
+        openPage(MetroPage.Editor)
     }
 
     /** 取某页的轨迹；尚未访问过的页面返回它的根位置。 */
@@ -263,11 +259,10 @@ class MetroState(private val scope: CoroutineScope) {
         commit(trailOf(page).push(location.upTo(index)), NavDirection.Back)
     }
 
-    /** 向上按钮：离开当前文件夹；已在项目根目录时退回卡片列表。 */
+    /** 向上按钮：离开当前文件夹。 */
     fun goUpFolder() {
         if (!canGoUpFolder) {
-            // 项目根目录之上就是卡片列表，这样「向上」始终有去处。
-            if (page == MetroPage.Projects && !onProjectList) closeProject() else toast("已经在最顶层")
+            toast("已经在最顶层")
             return
         }
         commit(trailOf(page).push(location.up()), NavDirection.Back)

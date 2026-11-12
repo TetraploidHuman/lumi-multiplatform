@@ -140,14 +140,9 @@ private fun PageContent(state: MetroState) {
         label = "page",
     ) { page ->
         when (page) {
-            // 「项目」页有两级：卡片列表，或某个项目内的文件树。
-            MetroPage.Projects -> if (state.onProjectList) {
-                ProjectListPage(state, page)
-            } else {
-                FolderPage(state, page)
-            }
+            MetroPage.Projects -> ProjectListPage(state, page)
 
-            MetroPage.Editor -> EditorPage(state)
+            MetroPage.Editor -> MetroEditorPane(state)
 
             MetroPage.StartMenu -> MetroMessagePage(
                 title = "开始菜单",
@@ -172,7 +167,7 @@ private fun ProjectListPage(state: MetroState, page: MetroPage) {
             onCrumb = {},
             onRefresh = state::refresh,
             onNew = state::openNewProjectDialog,
-            onUp = state::closeProject,
+            onUp = {},
             canGoUp = false,
             onSearch = { state.placeholder("搜索") },
             onMore = { state.placeholder("更多") },
@@ -225,81 +220,6 @@ private fun NewProjectDialog(state: MetroState) {
                 "创建后可以在项目里添加文件。"
             },
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
-        )
-    }
-}
-
-/**
- * 文件网格页：命令栏 + 网格 + 底部栏。
- *
- * 所有数据都按 [page] 取自己那一份：切页动画期间旧页仍在组合，
- * 若读取共享的当前位置，旧页会拿到新页的条目并误播一次重排动画。
- */
-@Composable
-private fun FolderPage(state: MetroState, page: MetroPage) {
-    val trailKey = page to state.crumbsOf(page)
-    Column(Modifier.fillMaxSize()) {
-        MetroCommandBar(
-            crumbs = state.crumbsOf(page),
-            onCrumb = state::navigateToCrumb,
-            onRefresh = state::refresh,
-            onNew = state::newFolder,
-            onUp = state::goUpFolder,
-            canGoUp = state.crumbsOf(page).size > 1 ||
-                (page == MetroPage.Projects && !state.onProjectList),
-            onSearch = { state.placeholder("搜索") },
-            onMore = { state.placeholder("更多") },
-        )
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            MetroTileGrid(state, page, trailKey)
-        }
-        MetroBottomBar(
-            actions = MetroData.bottomActions,
-            selectedAction = state.bottomAction,
-            itemCount = state.visibleTilesOf(page).size,
-            listView = state.listView,
-            onAction = state::selectBottomAction,
-            onToggleView = { state.listView = it },
-            onCollapse = { state.placeholder("收起") },
-        )
-    }
-}
-
-/**
- * 编辑器页：展示最近打开的项目，也就是「进行中的工作」的入口。
- *
- * 还没有打开过任何项目时给出一句引导，而不是空白页。
- */
-@Composable
-private fun EditorPage(state: MetroState) {
-    val project = state.recentProject
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(start = Metro.GridLeft, top = 16.dp, end = Metro.GridLeft),
-    ) {
-        Text("编辑器", style = Metro.StartGroupTitle)
-        Spacer(Modifier.height(6.dp))
-
-        if (project == null) {
-            Text(
-                "还没有打开过项目。到「项目」页选一个项目开始。",
-                style = Metro.BodyText.copy(color = Metro.TextMuted),
-            )
-            return@Column
-        }
-
-        Text("正在进行的项目", style = Metro.TileLabel.copy(color = Metro.TextMuted))
-        Spacer(Modifier.height(8.dp))
-        // 复用项目卡片：它在项目页是入口，在这里回答「当前进行到哪」。
-        MetroProjectGrid(
-            projects = listOf(project),
-            onOpen = {
-                state.enterProject(it)
-                state.openPage(MetroPage.Projects)
-            },
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -407,7 +327,6 @@ private fun CaptionBar(state: MetroState) {
             modifier = Modifier.size(48.dp, Metro.TitleHeight),
             onClick = {
                 when {
-                    state.page == MetroPage.Projects && !state.onProjectList -> state.closeProject()
                     state.canGoBackPage -> state.goBackPage()
                     else -> navigate(LumiDestination.Start)
                 }
