@@ -168,12 +168,13 @@ private fun PageContent(state: MetroState) {
 @Composable
 private fun ProjectListPage(state: MetroState, page: MetroPage) {
     Column(Modifier.fillMaxSize()) {
-        // 列表层没有面包屑，命令栏只保留刷新与搜索这类不依赖层级的功能。
+        // 列表层没有面包屑，命令栏只保留刷新、新建与搜索这类不依赖层级的功能。
+        // 右上角的「＋」在这里就是「新建项目」，点开弹出命名对话框。
         MetroCommandBar(
             crumbs = listOf(MetroPage.Projects.title),
             onCrumb = {},
             onRefresh = state::refresh,
-            onNew = state::newFolder,
+            onNew = state::openNewProjectDialog,
             onUp = state::closeProject,
             canGoUp = false,
             onSearch = { state.placeholder("搜索") },
@@ -181,18 +182,52 @@ private fun ProjectListPage(state: MetroState, page: MetroPage) {
         )
         Box(Modifier.fillMaxWidth().weight(1f)) {
             MetroProjectGrid(
-                projects = MetroData.projectCards,
+                projects = state.projectCards,
                 onOpen = state::enterProject,
             )
         }
         MetroBottomBar(
             actions = MetroData.bottomActions,
             selectedAction = state.bottomAction,
-            itemCount = MetroData.projectCards.size,
+            itemCount = state.projectCards.size,
             listView = false,
             onAction = state::selectBottomAction,
             onToggleView = { state.placeholder("视图") },
             onCollapse = { state.placeholder("收起") },
+        )
+    }
+
+    if (state.newProjectOpen) {
+        NewProjectDialog(state)
+    }
+}
+
+/** 新建项目的对话框：填名字，回车或确认创建。 */
+@Composable
+private fun NewProjectDialog(state: MetroState) {
+    MetroDialog(
+        title = "新建项目",
+        confirmLabel = "创建",
+        onConfirm = state::confirmNewProject,
+        onDismiss = state::dismissNewProjectDialog,
+        confirmEnabled = state.canCreateProject,
+    ) {
+        Text("项目名称", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Spacer(Modifier.height(6.dp))
+        MetroTextField(
+            value = state.newProjectName,
+            onValueChange = state::updateNewProjectName,
+            placeholder = "例如 lumi-samples",
+            onSubmit = state::confirmNewProject,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (state.newProjectName.isNotBlank() && !state.canCreateProject) {
+                "已经有同名项目。"
+            } else {
+                "创建后可以在项目里添加文件。"
+            },
+            style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
     }
 }

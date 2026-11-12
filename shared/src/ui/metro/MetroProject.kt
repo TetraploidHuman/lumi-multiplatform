@@ -13,7 +13,7 @@ data class MetroProject(
     val name: String,
     /** 一句话说明，卡片上只显示一行。 */
     val summary: String,
-    /** 语言构成，例如 `Kotlin 92% · Gradle 8%`。 */
+    /** 使用的语言，例如 `Kotlin、Gradle`；只列名字，不写占比。 */
     val languages: String,
     /** 最近改动时间的展示串。 */
     val updated: String,

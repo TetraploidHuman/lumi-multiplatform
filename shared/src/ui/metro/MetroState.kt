@@ -110,8 +110,75 @@ class MetroState(private val scope: CoroutineScope) {
     var openProject by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * 项目卡片列表。
+     *
+     * 新建项目会往这里追加一张卡片，因此它是可变状态；
+     * 初始内容来自 [MetroData.defaultProjects]。
+     */
+    private val projects = mutableStateListOf<MetroProject>().apply {
+        addAll(MetroData.defaultProjects)
+    }
+
+    val projectCards: List<MetroProject> get() = projects
+
     /** 「项目」页此刻是否在展示卡片列表（而不是项目内的文件树）。 */
     val onProjectList: Boolean get() = openProject == null
+
+    /**
+     * 新建项目的对话框是否打开，以及里面正在填写的名字。
+     *
+     * 对话框的状态住在状态层，界面只负责把它画出来；
+     * 这样「加号 → 填名字 → 确认」是一条可测试的纯状态流。
+     */
+    var newProjectOpen by mutableStateOf(false)
+        private set
+
+    var newProjectName by mutableStateOf("")
+        private set
+
+    /** 名字不能为空（去掉首尾空格后），也不能与已有项目重名。 */
+    val canCreateProject: Boolean
+        get() = newProjectName.trim().isNotEmpty() &&
+            projects.none { it.name == newProjectName.trim() }
+
+    fun openNewProjectDialog() {
+        newProjectName = ""
+        newProjectOpen = true
+    }
+
+    fun dismissNewProjectDialog() {
+        newProjectOpen = false
+        newProjectName = ""
+    }
+
+    fun updateNewProjectName(value: String) {
+        newProjectName = value
+    }
+
+    /**
+     * 用对话框里填好的名字新建项目。
+     *
+     * 名字非法时什么都不做（按钮此时也是禁用的），
+     * 因此这里不必重复报错。
+     */
+    fun confirmNewProject() {
+        if (!canCreateProject) return
+        val name = newProjectName.trim()
+        val index = projects.size
+        val project = MetroProject(
+            name = name,
+            summary = "尚未添加说明。",
+            languages = "Kotlin",
+            updated = "刚刚",
+            accent = MetroData.projectAccents[index % MetroData.projectAccents.size],
+            root = MetroTile.folder(name),
+            fileCount = 0,
+        )
+        projects += project
+        dismissNewProjectDialog()
+        toast("已创建 $name")
+    }
 
     /** 打开一个项目的文件树。 */
     fun enterProject(project: MetroProject) {

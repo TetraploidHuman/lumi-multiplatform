@@ -228,16 +228,19 @@ object MetroData {
     // ---------------------------------------------------------------- 项目卡片
 
     /**
-     * 「项目」页展示的项目。
+     * 「项目」页默认展示的项目。
      *
      * 这些是项目而不是文件夹：点开之后才进入各自仓库的文件树，
      * 因此列表与 [projects] 的目录结构并行存在，两处各自服务一种用途。
+     *
+     * 运行时的新增与删除由 [MetroState] 维护的可变列表负责，
+     * 这里只提供初始内容。
      */
-    val projectCards: List<MetroProject> = listOf(
+    val defaultProjects: List<MetroProject> = listOf(
         MetroProject(
             name = "Lumi",
             summary = "Lumi 语言的主仓库：词法、语法、字节码与虚拟机。",
-            languages = "Kotlin 92% · Gradle 8%",
+            languages = "Kotlin、Gradle",
             updated = "2 小时前",
             accent = Color(0xFF4A9BD8),
             root = lumiRepo,
@@ -246,7 +249,7 @@ object MetroData {
         MetroProject(
             name = "lumi-compiler",
             summary = "独立编译器：代码生成、优化与链接。",
-            languages = "Kotlin 88% · Gradle 12%",
+            languages = "Kotlin、Gradle",
             updated = "昨天",
             accent = Color(0xFF39825A),
             root = compilerRepo,
@@ -255,12 +258,24 @@ object MetroData {
         MetroProject(
             name = "lumi-editor",
             summary = "编辑器界面：Metro 外壳与代码高亮。",
-            languages = "Kotlin 96% · TOML 4%",
+            languages = "Kotlin、TOML",
             updated = "3 天前",
             accent = Color(0xFF7160E8),
             root = editorRepo,
             fileCount = countFiles(editorRepo),
         ),
+    )
+
+    /**
+     * 新建项目的可选强调色，按顺序取用，避免新建的卡片都长一个样。
+     */
+    val projectAccents: List<Color> = listOf(
+        Color(0xFF4A9BD8),
+        Color(0xFF39825A),
+        Color(0xFF7160E8),
+        Color(0xFFDC6141),
+        Color(0xFFD76789),
+        Color(0xFF76B900),
     )
 
     /** 一个仓库里的文件总数（递归统计叶子节点）。 */
