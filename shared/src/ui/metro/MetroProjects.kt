@@ -1,10 +1,9 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,8 +31,14 @@ private val ProjectCardWidth = Metro.TileWidth * 2 + Metro.TileGap
 /** 项目卡片的高度，比图块高一些，容纳说明与元信息两行。 */
 private val ProjectCardHeight = 148.dp
 
+/** 卡片之间的间距；横向与纵向都用它，重排时行列节距一致。 */
+private val ProjectCardGap = 12.dp
+
 /**
  * 「项目」页：以卡片展示仓库，而不是文件夹网格。
+ *
+ * 布局复用 [MetroReflowGrid]，因此窗口变窄导致换行时，卡片会和文件图块
+ * 一样滑到新位置，而不是瞬间重排。
  *
  * 文件夹那套网格与面包屑仍然保留，用于进入某个项目之后浏览它的文件树；
  * 这里只是项目的入口。
@@ -46,17 +49,23 @@ fun MetroProjectGrid(
     onOpen: (MetroProject) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gridState = rememberLazyGridState()
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = ProjectCardWidth),
-        state = gridState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Metro.GridLeft, end = Metro.GridLeft, top = 8.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(Metro.TileGap),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(projects, key = { it.name }) { project ->
-            ProjectCard(project = project, onClick = { onOpen(project) })
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val columns = ((maxWidth - Metro.GridLeft) / (ProjectCardWidth + ProjectCardGap))
+            .toInt().coerceAtLeast(1)
+
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            MetroReflowGrid(
+                items = projects,
+                key = { it.name },
+                columns = columns,
+                cellWidth = ProjectCardWidth,
+                // 单元格高度多留一个间距，卡片之间因此有纵向呼吸。
+                cellHeight = ProjectCardHeight + ProjectCardGap,
+                leading = Metro.GridLeft,
+                gap = ProjectCardGap,
+            ) { project ->
+                ProjectCard(project = project, onClick = { onOpen(project) })
+            }
         }
     }
 }
@@ -65,7 +74,7 @@ fun MetroProjectGrid(
  * 一张项目卡片。
  *
  * 结构参考 Metro 的磁贴：顶部一条强调色带表明项目身份，中间是名字与说明，
- * 底部一行放语言构成与文件数。底色与图块一致，悬停时同样只改底色。
+ * 底部一行放语言与文件数。底色与图块一致，悬停时同样只改底色。
  */
 @Composable
 private fun ProjectCard(project: MetroProject, onClick: () -> Unit) {

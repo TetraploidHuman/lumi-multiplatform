@@ -147,10 +147,7 @@ private fun PageContent(state: MetroState) {
                 FolderPage(state, page)
             }
 
-            MetroPage.Editor -> MetroMessagePage(
-                title = "编辑器",
-                description = "Lumi 语言编辑器将从这里打开。当前示例工程位于「项目」页。",
-            )
+            MetroPage.Editor -> EditorPage(state)
 
             MetroPage.StartMenu -> MetroMessagePage(
                 title = "开始菜单",
@@ -264,6 +261,45 @@ private fun FolderPage(state: MetroState, page: MetroPage) {
             onAction = state::selectBottomAction,
             onToggleView = { state.listView = it },
             onCollapse = { state.placeholder("收起") },
+        )
+    }
+}
+
+/**
+ * 编辑器页：展示最近打开的项目，也就是「进行中的工作」的入口。
+ *
+ * 还没有打开过任何项目时给出一句引导，而不是空白页。
+ */
+@Composable
+private fun EditorPage(state: MetroState) {
+    val project = state.recentProject
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = Metro.GridLeft, top = 16.dp, end = Metro.GridLeft),
+    ) {
+        Text("编辑器", style = Metro.StartGroupTitle)
+        Spacer(Modifier.height(6.dp))
+
+        if (project == null) {
+            Text(
+                "还没有打开过项目。到「项目」页选一个项目开始。",
+                style = Metro.BodyText.copy(color = Metro.TextMuted),
+            )
+            return@Column
+        }
+
+        Text("正在进行的项目", style = Metro.TileLabel.copy(color = Metro.TextMuted))
+        Spacer(Modifier.height(8.dp))
+        // 复用项目卡片：它在项目页是入口，在这里回答「当前进行到哪」。
+        MetroProjectGrid(
+            projects = listOf(project),
+            onOpen = {
+                state.enterProject(it)
+                state.openPage(MetroPage.Projects)
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -477,8 +513,11 @@ private fun MetroTileRows(
     }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         MetroReflowGrid(
-            tiles = tiles,
+            items = tiles,
+            key = { it.name },
             columns = columns,
+            cellWidth = Metro.TileWidth,
+            cellHeight = Metro.CellHeight,
             modifier = Modifier.fillMaxWidth(),
             leading = Metro.GridLeft,
         ) { tile ->

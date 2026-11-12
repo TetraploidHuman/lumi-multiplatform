@@ -180,9 +180,22 @@ class MetroState(private val scope: CoroutineScope) {
         toast("已创建 $name")
     }
 
+    /**
+     * 最近一次打开的项目名，供「编辑器」页显示「进行中的项目」。
+     *
+     * 打开过项目就有值；退出项目不清空，因为编辑器页要展示的是「上次进行到哪」。
+     */
+    var lastOpenedProject by mutableStateOf<String?>(null)
+        private set
+
+    /** 最近打开的那个项目；尚未打开过任何项目时为 null。 */
+    val recentProject: MetroProject?
+        get() = lastOpenedProject?.let { name -> projects.firstOrNull { it.name == name } }
+
     /** 打开一个项目的文件树。 */
     fun enterProject(project: MetroProject) {
         openProject = project.name
+        lastOpenedProject = project.name
         trails[MetroPage.Projects] =
             FolderTrail(listOf(MetroLocation.root(project.name, project.root.children)), 0)
         selectedTile = null

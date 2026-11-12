@@ -4,8 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,64 +20,71 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * 一份布局快照：列数与「图块名 → 槽位」的映射。
+ * 一份布局快照：列数与「条目 key → 槽位」的映射。
  *
  * 原先分成 `prevColumns` 与 `prevSlots` 两个可变字段，两者必须同步更新，
  * 否则槽位与列数会来自不同时刻。合成一个值之后，它们不可能再不一致。
  */
-private data class GridLayout(val columns: Int, val slots: Map<String, Int>) {
+private data class GridLayout(val columns: Int, val slots: Map<Any, Int>) {
     companion object {
-        fun of(tiles: List<MetroTile>, columns: Int) =
-            GridLayout(columns, tiles.withIndex().associate { (index, tile) -> tile.name to index })
+        fun <T> of(items: List<T>, columns: Int, key: (T) -> Any) =
+            GridLayout(columns, items.withIndex().associate { (index, item) -> key(item) to index })
     }
 }
 
 /**
- * WinRT 风格的重排图块网格。
+ * WinRT 风格的重排网格：列数变化时，条目滑到新单元格而不是硬切。
  *
- * 简单的 `chunked(columns)` 布局在列数变化时会硬切，观感生硬。
- * Windows 会把每个图块留在屏幕上滑到新单元格，眼睛因此能跟上重排过程。
- *
+ * Windows 会把每个条目留在屏幕上滑到新单元格，眼睛因此能跟上重排过程。
  * Compose Multiplatform 没有可用的惰性网格槽位动画，惰性回收又会和位移动画
- * 打架，因此这里用普通 [Layout]：一个文件夹至多几十个图块，全部布局成本很低，
+ * 打架，因此这里用普通 [Layout]：一屏至多几十个条目，全部布局成本很低，
  * 每个单元格还能保持稳定标识。
  *
  * 保留两份几何快照：
- * - [previous]：当前重排**之前**图块所在的位置；
+ * - [previous]：当前重排**之前**条目所在的位置；
  * - [current]：它们最终要到达的位置。
  *
- * 图块直接按**目标**槽位布局，再由一个共享动画把「上一槽位到零」的临时偏移
+ * 条目直接按**目标**槽位布局，再由一个共享动画把「上一槽位到零」的临时偏移
  * 驱动回零。上一份快照只在动画结束后才更新——提前替换会让偏移在第一帧就归零，
  * 这正是早先那版看起来像硬切的原因。
  *
+ * 泛型化之后，文件图块与项目卡片共用同一套重排：两者只在单元格尺寸与内容上不同。
+ *
+ * @param items 要摆放的条目
+ * @param key 条目的稳定标识；重排动画靠它认出「同一个条目移动了」
  * @param columns 由可用宽度算出的列数
+ * @param cellWidth 单元格宽度
+ * @param cellHeight 单元格高度
  * @param leading 第一列之前的左侧留白
- * @param gap 单元格之间的水平间距；单元格本身宽 [Metro.TileWidth]
+ * @param gap 单元格之间的水平间距
  */
 @Composable
-fun MetroReflowGrid(
-    tiles: List<MetroTile>,
+fun <T> MetroReflowGrid(
+    items: List<T>,
+    key: (T) -> Any,
     columns: Int,
+    cellWidth: Dp,
+    cellHeight: Dp,
     modifier: Modifier = Modifier,
     leading: Dp = Metro.GridLeft,
     gap: Dp = Metro.TileGap,
-    cellContent: @Composable (MetroTile) -> Unit,
+    cellContent: @Composable (T) -> Unit,
 ) {
     val density = LocalDensity.current
-    val cellWidthPx = with(density) { Metro.TileWidth.toPx() }
-    val cellHeightPx = with(density) { Metro.CellHeight.toPx() }
+    val cellWidthPx = with(density) { cellWidth.toPx() }
+    val cellHeightPx = with(density) { cellHeight.toPx() }
     val gapPx = with(density) { gap.toPx() }
     val leadingPx = with(density) { leading.toPx() }
 
     val safeColumns = columns.coerceAtLeast(1)
     // 记忆化，避免每次重组都重建映射。
-    val current = remember(tiles, safeColumns) { GridLayout.of(tiles, safeColumns) }
+    val current = remember(items, safeColumns) { GridLayout.of(items, safeColumns, key) }
 
     var previous by remember { mutableStateOf(current) }
 
     // 几何一变就以 0 创建动画对象，因此第一帧就带着偏移。
     // 若改从 LaunchedEffect 启动，会有一帧进度仍是 1f，
-    // 图块就会先闪到目标位置再滑回来。
+    // 条目就会先闪到目标位置再滑回来。
     val progress = remember(current) {
         Animatable(if (previous == current) 1f else 0f)
     }
@@ -93,10 +98,10 @@ fun MetroReflowGrid(
         previous = current
     }
 
-    // 每个图块的起始偏移，每次重排只算一次，而不是每帧都算。
+    // 每个条目的起始偏移，每次重排只算一次，而不是每帧都算。
     val offsets = remember(current, previous) {
-        current.slots.mapValues { (name, toIndex) ->
-            val fromIndex = previous.slots[name] ?: toIndex
+        current.slots.mapValues { (itemKey, toIndex) ->
+            val fromIndex = previous.slots[itemKey] ?: toIndex
             val dx = ((fromIndex % previous.columns) - (toIndex % current.columns)) * (cellWidthPx + gapPx)
             val dy = ((fromIndex / previous.columns) - (toIndex / current.columns)) * cellHeightPx
             dx to dy
@@ -106,27 +111,25 @@ fun MetroReflowGrid(
     Box(modifier) {
         Layout(
             content = {
-                tiles.forEach { tile ->
-                    val (dx, dy) = offsets[tile.name] ?: (0f to 0f)
+                items.forEach { item ->
+                    val (dx, dy) = offsets[key(item)] ?: (0f to 0f)
                     Box(
                         // 在 graphicsLayer 里读取动画，整个滑动留在绘制阶段：
                         // 每帧不重组、不重新布局。
-                        // 只更新图层变换，因此大网格的代价是每帧每图块一次偏移计算。
-
                         modifier = Modifier.graphicsLayer {
                             val k = 1f - progress.value
                             if (k > 0f && dx != 0f) translationX = dx * k
                             if (k > 0f && dy != 0f) translationY = dy * k
                         },
                     ) {
-                        cellContent(tile)
+                        cellContent(item)
                     }
                 }
             },
         ) { measurables, constraints ->
             val cellW = cellWidthPx.roundToInt()
             val placeables = measurables.map { it.measure(Constraints(maxWidth = cellW)) }
-            val cellH = placeables.maxOfOrNull { it.height } ?: cellHeightPx.roundToInt()
+            val cellH = cellHeightPx.roundToInt()
             val rows = (placeables.size + safeColumns - 1) / safeColumns
             layout(constraints.maxWidth, rows * cellH) {
                 placeables.forEachIndexed { index, placeable ->
