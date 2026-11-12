@@ -140,7 +140,12 @@ private fun PageContent(state: MetroState) {
         label = "page",
     ) { page ->
         when (page) {
-            MetroPage.Projects -> FolderPage(state, page)
+            // 「项目」页有两级：卡片列表，或某个项目内的文件树。
+            MetroPage.Projects -> if (state.onProjectList) {
+                ProjectListPage(state, page)
+            } else {
+                FolderPage(state, page)
+            }
 
             MetroPage.Editor -> MetroMessagePage(
                 title = "编辑器",
@@ -156,6 +161,39 @@ private fun PageContent(state: MetroState) {
 
             MetroPage.Settings -> MetroSettingsPane(state, Modifier.fillMaxSize())
         }
+    }
+}
+
+/** 项目卡片列表：项目的入口，进入后才是文件树。 */
+@Composable
+private fun ProjectListPage(state: MetroState, page: MetroPage) {
+    Column(Modifier.fillMaxSize()) {
+        // 列表层没有面包屑，命令栏只保留刷新与搜索这类不依赖层级的功能。
+        MetroCommandBar(
+            crumbs = listOf(MetroPage.Projects.title),
+            onCrumb = {},
+            onRefresh = state::refresh,
+            onNew = state::newFolder,
+            onUp = state::closeProject,
+            canGoUp = false,
+            onSearch = { state.placeholder("搜索") },
+            onMore = { state.placeholder("更多") },
+        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            MetroProjectGrid(
+                projects = MetroData.projectCards,
+                onOpen = state::enterProject,
+            )
+        }
+        MetroBottomBar(
+            actions = MetroData.bottomActions,
+            selectedAction = state.bottomAction,
+            itemCount = MetroData.projectCards.size,
+            listView = false,
+            onAction = state::selectBottomAction,
+            onToggleView = { state.placeholder("视图") },
+            onCollapse = { state.placeholder("收起") },
+        )
     }
 }
 
@@ -175,7 +213,8 @@ private fun FolderPage(state: MetroState, page: MetroPage) {
             onRefresh = state::refresh,
             onNew = state::newFolder,
             onUp = state::goUpFolder,
-            canGoUp = state.crumbsOf(page).size > 1,
+            canGoUp = state.crumbsOf(page).size > 1 ||
+                (page == MetroPage.Projects && !state.onProjectList),
             onSearch = { state.placeholder("搜索") },
             onMore = { state.placeholder("更多") },
         )
@@ -291,13 +330,16 @@ private fun CaptionBar(state: MetroState) {
     ) {
         // 返回箭头固定在标题栏最左侧。
         //
-        // 它始终可点：页面栈里还有上一页就回退，否则退回开始屏幕。
-        // 之前按 `canGoBackPage` 禁用，导致刚进入文件浏览器时（栈里只有一页）
-        // 箭头是灰的、点不动。
+        // 优先级：先退回项目卡片列表（若正停在某个项目里），
+        // 再沿页面栈回退，最后退回开始屏幕。
         MetroCell(
             modifier = Modifier.size(48.dp, Metro.TitleHeight),
             onClick = {
-                if (state.canGoBackPage) state.goBackPage() else navigate(LumiDestination.Start)
+                when {
+                    state.page == MetroPage.Projects && !state.onProjectList -> state.closeProject()
+                    state.canGoBackPage -> state.goBackPage()
+                    else -> navigate(LumiDestination.Start)
+                }
             },
         ) {
             MetroIcon(MetroIcons.Back, 14.dp, Metro.TextPrimary)

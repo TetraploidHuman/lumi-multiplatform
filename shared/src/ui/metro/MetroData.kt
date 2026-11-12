@@ -1,5 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -223,6 +224,48 @@ object MetroData {
         "Projects",
         listOf(lumiRepo, compilerRepo, editorRepo, text("index.md")),
     )
+
+    // ---------------------------------------------------------------- 项目卡片
+
+    /**
+     * 「项目」页展示的项目。
+     *
+     * 这些是项目而不是文件夹：点开之后才进入各自仓库的文件树，
+     * 因此列表与 [projects] 的目录结构并行存在，两处各自服务一种用途。
+     */
+    val projectCards: List<MetroProject> = listOf(
+        MetroProject(
+            name = "Lumi",
+            summary = "Lumi 语言的主仓库：词法、语法、字节码与虚拟机。",
+            languages = "Kotlin 92% · Gradle 8%",
+            updated = "2 小时前",
+            accent = Color(0xFF4A9BD8),
+            root = lumiRepo,
+            fileCount = countFiles(lumiRepo),
+        ),
+        MetroProject(
+            name = "lumi-compiler",
+            summary = "独立编译器：代码生成、优化与链接。",
+            languages = "Kotlin 88% · Gradle 12%",
+            updated = "昨天",
+            accent = Color(0xFF39825A),
+            root = compilerRepo,
+            fileCount = countFiles(compilerRepo),
+        ),
+        MetroProject(
+            name = "lumi-editor",
+            summary = "编辑器界面：Metro 外壳与代码高亮。",
+            languages = "Kotlin 96% · TOML 4%",
+            updated = "3 天前",
+            accent = Color(0xFF7160E8),
+            root = editorRepo,
+            fileCount = countFiles(editorRepo),
+        ),
+    )
+
+    /** 一个仓库里的文件总数（递归统计叶子节点）。 */
+    private fun countFiles(tile: MetroTile): Int =
+        if (tile.isFolder) tile.children.sumOf(::countFiles) else 1
 
     // ---------------------------------------------------------------- 文档
 

@@ -101,6 +101,36 @@ class MetroState(private val scope: CoroutineScope) {
      */
     private val trails = mutableStateMapOf<MetroPage, FolderTrail>()
 
+    /**
+     * 「项目」页当前打开的项目名；null 表示停在项目卡片列表。
+     *
+     * 项目页有两级：卡片列表 → 某个项目的文件树。用这个名字区分，
+     * 其余页面永远为 null，因此不需要再引入一套平行的层级模型。
+     */
+    var openProject by mutableStateOf<String?>(null)
+        private set
+
+    /** 「项目」页此刻是否在展示卡片列表（而不是项目内的文件树）。 */
+    val onProjectList: Boolean get() = openProject == null
+
+    /** 打开一个项目的文件树。 */
+    fun enterProject(project: MetroProject) {
+        openProject = project.name
+        trails[MetroPage.Projects] =
+            FolderTrail(listOf(MetroLocation.root(project.name, project.root.children)), 0)
+        selectedTile = null
+        direction = NavDirection.Forward
+    }
+
+    /** 从项目文件树退回卡片列表。 */
+    fun closeProject() {
+        if (openProject == null) return
+        openProject = null
+        trails.remove(MetroPage.Projects)
+        selectedTile = null
+        direction = NavDirection.Back
+    }
+
     /** 取某页的轨迹；尚未访问过的页面返回它的根位置。 */
     private fun trailOf(target: MetroPage): FolderTrail =
         trails[target] ?: FolderTrail.of(target)
@@ -153,10 +183,11 @@ class MetroState(private val scope: CoroutineScope) {
         commit(trailOf(page).push(location.upTo(index)), NavDirection.Back)
     }
 
-    /** 向上按钮：离开当前文件夹。 */
+    /** 向上按钮：离开当前文件夹；已在项目根目录时退回卡片列表。 */
     fun goUpFolder() {
         if (!canGoUpFolder) {
-            toast("已经在最顶层")
+            // 项目根目录之上就是卡片列表，这样「向上」始终有去处。
+            if (page == MetroPage.Projects && !onProjectList) closeProject() else toast("已经在最顶层")
             return
         }
         commit(trailOf(page).push(location.up()), NavDirection.Back)
