@@ -3,6 +3,7 @@ package org.tetraploid.lumimultiplatform.ui.metro
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,113 +17,142 @@ import kotlinx.coroutines.launch
 enum class NavDirection { None, Forward, Back }
 
 /**
- * Metroversal 复刻界面的状态。
+ * 文件浏览器界面的状态。
  *
- * 导航是文件夹树上的真实栈：进入文件夹时每一层祖先都留在面包屑里，
- * 后退/前进沿访问过的位置行走，网格始终显示当前位置的条目。
+ * 有两层「导航」：
+ * 1. 侧栏在页面之间切换（项目 / 编辑器 / 开始菜单 / 关于 / 设置）；
+ * 2. 每个页面内部还有文件夹层级，面包屑与向上按钮都在这一层里行走。
+ *
+ * 页面用 [history] 记录访问顺序，标题栏的返回箭头沿它回退，
+ * 因此「返回到上一个页面」不需要每个页面自己维护。
  */
 @Stable
 class MetroState(private val scope: CoroutineScope) {
 
-    // ---- 导航 ------------------------------------------------------------
+    // ---- 页面 ------------------------------------------------------------
 
-    var location by mutableStateOf(MetroData.initialLocation)
+    /**
+     * 页面访问栈。
+     *
+     * 用列表而不是单值，标题栏的返回箭头才有地方可回；
+     * 栈底永远是进入时的页面，因此不会退到空。
+     */
+    private val history = mutableStateListOf(MetroPage.Projects)
+
+    /** 当前页面。 */
+    val page: MetroPage get() = history.last()
+
+    /** 是否还能返回上一个页面。 */
+    val canGoBackPage: Boolean get() = history.size > 1
+
+    /** 切到 [next]；重复选同一页不产生历史记录。 */
+    fun openPage(next: MetroPage) {
+        if (next == page) return
+        history += next
+        resetFolderHistory(MetroData.navItemFor(next).location)
+        direction = NavDirection.Forward
+    }
+
+    /** 返回上一个页面；已在栈底时说明原因。 */
+    fun goBackPage() {
+        if (!canGoBackPage) {
+            toast("已经在起始页面")
+            return
+        }
+        history.removeAt(history.lastIndex)
+        resetFolderHistory(MetroData.navItemFor(page).location)
+        direction = NavDirection.Back
+    }
+
+    // ---- 文件夹层级 ------------------------------------------------------
+
+    /**
+     * 当前页面里文件夹层级的访问栈。
+     *
+     * 与页面栈分开：页面栈回答「哪个页面」，这里回答「页面内的哪一层文件夹」，
+     * 因此面包屑的后退不会把你带到别的页面去。
+     */
+    private val folderHistory = mutableStateListOf(MetroData.navItemFor(MetroPage.Projects).location)
+    private var folderIndex = 0
+
+    var location by mutableStateOf(MetroData.navItemFor(MetroPage.Projects).location)
         private set
-
-    private var history = listOf(MetroData.initialLocation)
-    private var historyIndex = 0
 
     /** 驱动网格滑动动画。 */
     var direction by mutableStateOf(NavDirection.None)
         private set
 
     val crumbs: List<String> get() = location.crumbs
-    val canGoBack: Boolean get() = historyIndex > 0
-    val canGoForward: Boolean get() = historyIndex < history.lastIndex
+
+    /** 文件夹层级上是否还能退回上一层。 */
+    val canGoUpFolder: Boolean get() = location.crumbs.size > 1
+
+    /** 文件夹层级上是否还能后退／前进。 */
+    val canGoBackFolder: Boolean get() = folderIndex > 0
+    val canGoForwardFolder: Boolean get() = folderIndex < folderHistory.lastIndex
 
     /** 进入文件夹；无法进入时说明原因。 */
     fun openTile(tile: MetroTile) {
         when {
-            !tile.isFolder -> toast("${tile.name} is a file")
-            tile.children.isEmpty() -> toast("${tile.name} is empty")
-            else -> push(MetroData.childLocation(location, tile), NavDirection.Forward)
+            !tile.isFolder -> toast("${tile.name} 是文件")
+            tile.children.isEmpty() -> toast("${tile.name} 是空的")
+            else -> pushFolder(location.enter(tile), NavDirection.Forward)
         }
     }
 
     /** 点击面包屑；最后一段就是当前文件夹，因此是空操作。 */
     fun navigateToCrumb(index: Int) {
-        if (index < location.crumbs.lastIndex) {
-            push(MetroData.crumbLocation(location, index), NavDirection.Back)
-        }
+        if (index >= location.crumbs.lastIndex) return
+        pushFolder(location.upTo(index), NavDirection.Back)
     }
 
     /** 向上按钮：离开当前文件夹。 */
-    fun goUp() {
-        val crumbs = location.crumbs
-        if (crumbs.size <= 1) toast("Already at the top")
-        else push(MetroData.crumbLocation(location, crumbs.size - 2), NavDirection.Back)
+    fun goUpFolder() {
+        if (!canGoUpFolder) {
+            toast("已经在最顶层")
+            return
+        }
+        pushFolder(location.up(), NavDirection.Back)
     }
 
-    fun goBack() = stepHistory(-1)
+    fun goBackFolder() = stepFolder(-1)
 
-    fun goForward() = stepHistory(+1)
+    fun goForwardFolder() = stepFolder(+1)
 
-    private fun stepHistory(delta: Int) {
-        val target = historyIndex + delta
-        if (target !in history.indices) return
-        historyIndex = target
-        settle(history[target], if (delta < 0) NavDirection.Back else NavDirection.Forward)
+    private fun stepFolder(delta: Int) {
+        val target = folderIndex + delta
+        if (target !in folderHistory.indices) return
+        folderIndex = target
+        location = folderHistory[target]
+        selectedTile = null
+        direction = if (delta < 0) NavDirection.Back else NavDirection.Forward
     }
 
-    private fun push(next: MetroLocation, direction: NavDirection) {
-        history = history.subList(0, historyIndex + 1) + next
-        historyIndex = history.lastIndex
-        settle(next, direction)
-    }
-
-    private fun settle(next: MetroLocation, nextDirection: NavDirection) {
+    /** 记下一次文件夹跳转，并丢弃前进方向上残留的历史。 */
+    private fun pushFolder(next: MetroLocation, nextDirection: NavDirection) {
+        while (folderHistory.size > folderIndex + 1) folderHistory.removeAt(folderHistory.lastIndex)
+        folderHistory += next
+        folderIndex = folderHistory.lastIndex
         location = next
+        selectedTile = null
         direction = nextDirection
+    }
+
+    /** 切页时重置文件夹层级，避免把上一页的路径带过来。 */
+    private fun resetFolderHistory(next: MetroLocation) {
+        folderHistory.clear()
+        folderHistory += next
+        folderIndex = 0
+        location = next
         selectedTile = null
     }
 
-    // ---- 侧栏 ------------------------------------------------------------
+    // ---- 设置页的开关 ----------------------------------------------------
 
-    var navIndex by mutableStateOf(MetroData.selectedNav)
-
-    fun selectNav(index: Int) {
-        navIndex = index
-        push(MetroData.rootFor(MetroData.navItems[index].label), NavDirection.Forward)
-    }
-
-    /** 按名称跳到侧栏条目；名称为未知时忽略。 */
-    fun selectNavByLabel(label: String) {
-        MetroData.navIndexOf(label).takeIf { it >= 0 }?.let(::selectNav)
-    }
-
-    // ---- 排序 ------------------------------------------------------------
-
-    /**
-     * 排序行：点击在「名称」与「日期」之间切换。
-     *
-     * 名称用升序（A→Z），日期用降序（新→旧），方向完全由键决定，
-     * 所以箭头与标签永远一致，不需要再记一个可能与之矛盾的方向变量。
-     * 排序只作用于显示，不改动目录树本身。
-     */
-    var sortKey by mutableStateOf(MetroSortKey.Name)
-        private set
-
-    val sortLabel: String get() = sortKey.label
-
-    val sortAscending: Boolean get() = sortKey == MetroSortKey.Name
-
-    fun toggleSort() {
-        sortKey = sortKey.next()
-    }
-
-    /** 当前位置的条目，按当前排序键排列。 */
-    val visibleTiles: List<MetroTile>
-        get() = location.entries.sortedFor(sortKey, sortAscending)
+    var showHiddenFiles by mutableStateOf(false)
+    var thumbnailsEnabled by mutableStateOf(true)
+    var confirmDelete by mutableStateOf(true)
+    var compactSpacing by mutableStateOf(false)
 
     // ---- 选中 ------------------------------------------------------------
 
@@ -130,7 +160,7 @@ class MetroState(private val scope: CoroutineScope) {
 
     // ---- 外壳 ------------------------------------------------------------
 
-    /** 侧栏是否可见，由汉堡按钮切换。 */
+    /** 侧栏是否展开；收起时变成图标轨道。 */
     var navExpanded by mutableStateOf(true)
         private set
 
@@ -153,11 +183,30 @@ class MetroState(private val scope: CoroutineScope) {
 
     fun refresh() {
         selectedTile = null
-        toast("Refreshed")
+        toast("已刷新")
     }
 
     fun newFolder() {
-        toast("New folder")
+        toast("新建文件夹")
+    }
+
+    /**
+     * 当前位置的条目，新创建的排在前面。
+     *
+     * 排序规则只有一条，因此不再需要排序状态或切换入口；
+     * 需要换顺序时改这里一个函数即可。
+     */
+    val visibleTiles: List<MetroTile> get() = location.entries.sortedByNewest()
+
+    /**
+     * 尚未实现的占位动作。
+     *
+     * 命令栏与底部栏里还有一批按钮只是复刻外观、没有真实行为；
+     * 它们统一走这里，界面上只需写 `state::placeholder` 配上标签，
+     * 不必为每个按钮再包一层 lambda。
+     */
+    fun placeholder(label: String) {
+        toast(label)
     }
 
     // ---- 瞬时反馈 --------------------------------------------------------

@@ -1,7 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
@@ -41,6 +39,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.tetraploid.lumimultiplatform.ui.design.InteractionState
 import org.tetraploid.lumimultiplatform.ui.design.pressable
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcon
 
 /**
@@ -84,105 +83,6 @@ fun MetroCell(
     }
 }
 
-// ---- 导航标题
-
-/** 标题栏里的文字条目：File / 开始。 */
-@Composable
-private fun TitleLabel(text: String, onClick: () -> Unit) {
-    MetroCell(
-        modifier = Modifier.height(Metro.TitleHeight),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        onClick = onClick,
-    ) {
-        Text(text, style = Metro.MenuText)
-    }
-}
-
-/**
- * 导航标题行：汉堡按钮 + File。
- *
- * 汉堡按钮位置固定，收起时不会跳动；只有 “File” 文字随面板变窄而淡出。
- */
-@Composable
-fun MetroNavTitleBar(
-    collapse: Float,
-    onToggle: () -> Unit,
-    onFile: () -> Unit,
-    onHome: (() -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(Metro.TitleHeight).clipToBounds(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MetroCell(
-            modifier = Modifier.size(48.dp, Metro.TitleHeight),
-            onClick = onToggle,
-        ) {
-            MetroIcon(MetroIcons.Menu, 13.dp, Metro.TextPrimary)
-        }
-        Spacer(Modifier.width(5.dp))
-        // 整块随收起淡出，但保留槽位高度，背景不会跟着跳。
-        Row(
-            modifier = Modifier
-                .graphicsLayer { alpha = fadeAlpha(collapse) }
-                .height(Metro.TitleHeight),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TitleLabel("File", onFile)
-            onHome?.let { TitleLabel("开始", it) }
-        }
-    }
-}
-
-/** 收起进度 0..1 对应的淡出透明度：越收起越透明。 */
-private fun fadeAlpha(collapse: Float): Float = (1f - collapse * 1.8f).coerceIn(0f, 1f)
-
-// ---- 导航工具
-
-/** 导航工具行：后退 / 前进 / 下拉，向上按钮固定在右侧。 */
-@Composable
-fun MetroNavTools(
-    canGoBack: Boolean,
-    canGoForward: Boolean,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onUp: () -> Unit,
-    collapse: Float = 0f,
-) {
-    // 该行保留自身高度，下方列表因此不会位移，只是整体淡出。
-    val alpha = fadeAlpha(collapse)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(Metro.ToolsHeight)
-            .graphicsLayer { this.alpha = alpha },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        NavToolButton(16.dp, MetroIcons.Back, canGoBack, onBack, 56.dp)
-        NavToolButton(16.dp, MetroIcons.Forward, canGoForward, onForward, 56.dp)
-        NavToolButton(16.dp, MetroIcons.ChevronDown, true, onUp, 56.dp)
-        Spacer(Modifier.weight(1f))
-        NavToolButton(16.dp, MetroIcons.ArrowUp, true, onUp, 56.dp)
-    }
-}
-
-@Composable
-private fun NavToolButton(iconSize: Dp, icon: ImageVector, enabled: Boolean, onClick: () -> Unit, boxWidth: Dp) {
-    val tint = when {
-        !enabled -> Metro.TextMuted
-        icon === MetroIcons.ChevronDown -> Metro.TextChevron
-        else -> Metro.TextPrimary
-    }
-    MetroCell(
-        modifier = Modifier.size(boxWidth, Metro.ToolsHeight),
-        background = Metro.enabledBackground(enabled),
-        enabled = enabled,
-        onClick = onClick,
-    ) {
-        MetroIcon(icon, iconSize, tint)
-    }
-}
-
 // ---- 导航条目
 
 /**
@@ -207,6 +107,7 @@ fun MetroNavRow(
             .fillMaxWidth()
             .height(Metro.NavRowHeight),
         background = { hovered ->
+            // 导航行有自己的两种底色（选中 / 悬停），仍走同一条优先级规则。
             when {
                 selected -> Metro.NavSelected
                 hovered -> Metro.NavHover
@@ -271,7 +172,7 @@ private fun RailTooltip(label: String) {
 
 private val mockCrumbs = listOf("Lumi Multipath", "master", "src", "components")
 
-// 三种宽度验证命令栏的降级：宽屏全显示，620~820dp 去掉 Sort/Search，窄屏再省掉 New。
+// 三种宽度验证命令栏的降级：宽屏全显示，620~820dp 去掉搜索，窄屏再省掉新建与向上。
 @Preview(name = "Full Width (Desktop)", widthDp = 1000, showBackground = true)
 @Preview(name = "Medium Width", widthDp = 750, showBackground = true)
 @Preview(name = "Compact Width", widthDp = 400, showBackground = true)
@@ -282,13 +183,29 @@ private fun MetroCommandBarPreview() {
         onCrumb = {},
         onRefresh = {},
         onNew = {},
-        onSort = {},
+        onUp = {},
+        canGoUp = true,
         onSearch = {},
         onMore = {},
     )
 }
 
 // ---- 命令栏
+
+/**
+ * 一条命令栏按钮：图标、尺寸、着色、动作，以及「多窄开始隐藏」。
+ *
+ * [minWidth] 是 Metro 的降级规则：窗口变窄时先丢低优先级命令，
+ * 面包屑因此总能保留空间。三档宽度对应预览里的三个 @Preview。
+ */
+private data class BarCommand(
+    val icon: ImageVector,
+    val size: Dp,
+    val tint: Color,
+    val minWidth: Dp,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+)
 
 /** 命令栏：电脑图标 + 面包屑，右侧是工具按钮组。 */
 @Composable
@@ -297,15 +214,24 @@ fun MetroCommandBar(
     onCrumb: (Int) -> Unit,
     onRefresh: () -> Unit,
     onNew: () -> Unit,
-    onSort: () -> Unit,
+    onUp: () -> Unit,
+    canGoUp: Boolean,
     onSearch: () -> Unit,
     onMore: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(Metro.ToolBarHeight)) {
-        // Metro 在变窄时优先丢弃低优先级命令，
-        // 面包屑因此总能保留空间。
-        val compact = maxWidth < 620.dp
-        val medium = maxWidth < 820.dp
+        val width = maxWidth
+
+        // 按钮是占满高度的 56dp 方块，间距 6dp，对应参考图实测的 68dp 图标节距。
+        val trailing = listOf(
+            BarCommand(MetroIcons.ChevronDown, 7.dp, Metro.TextSecondary, 0.dp, onMore),
+            BarCommand(MetroIcons.Refresh, 17.dp, Metro.TextSecondary, 0.dp, onRefresh),
+            // 向上返回上一级文件夹；已在顶层时仍然显示，但不可点。
+            BarCommand(MetroIcons.ArrowUp, 15.dp, if (canGoUp) Metro.TextPrimary else Metro.TextMuted, 620.dp, onUp, canGoUp),
+            BarCommand(MetroIcons.Plus, 15.dp, Metro.TextPrimary, 620.dp, onNew),
+            BarCommand(MetroIcons.Search, 18.dp, Metro.TextPrimary, 820.dp, onSearch),
+            BarCommand(MetroIcons.More, 15.dp, Metro.TextPrimary, 0.dp, onMore),
+        )
 
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -313,39 +239,38 @@ fun MetroCommandBar(
         ) {
             Spacer(Modifier.width(16.dp))
             MetroIcon(MetroIcons.Computer, 16.dp, Metro.TextSecondary)
+            CrumbTrail(crumbs, onCrumb, Modifier.weight(1f))
 
-            Row(
-                modifier = Modifier.weight(1f).height(Metro.ToolBarHeight),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                crumbs.forEachIndexed { index, crumb ->
-                    Spacer(Modifier.width(if (index == 0) 15.dp else 13.dp))
-                    MetroIcon(MetroIcons.ChevronRight, 4.dp, Metro.TextMuted)
-                    Spacer(Modifier.width(if (index == 0) 12.dp else 11.dp))
-                    CrumbLabel(crumb, index == crumbs.lastIndex) { onCrumb(index) }
+            trailing.filter { width >= it.minWidth }.forEachIndexed { index, command ->
+                if (index > 0) Spacer(Modifier.width(Metro.CommandButtonGap))
+                // 分隔线只出现在新增分组之前，也就是 Plus 之前。
+                if (command.icon === MetroIcons.Plus) {
+                    Box(Modifier.width(1.dp).height(20.dp).background(Metro.Divider))
+                    Spacer(Modifier.width(Metro.CommandButtonGap))
                 }
+                CommandIcon(command)
             }
+        }
+    }
+}
 
-            // 命令按钮是占满高度的 56dp 方块，间距 12dp，
-            // 对应参考图实测的 68dp 图标节距。
-            CommandIcon(MetroIcons.ChevronDown, 7.dp, Metro.TextSecondary, onMore)
-            Spacer(Modifier.width(Metro.CommandButtonGap))
-            CommandIcon(MetroIcons.Refresh, 17.dp, Metro.TextSecondary, onRefresh)
-
-            if (!compact) {
-                Spacer(Modifier.width(Metro.CommandButtonGap))
-                Box(Modifier.width(1.dp).height(20.dp).background(Metro.Divider))
-                Spacer(Modifier.width(Metro.CommandButtonGap))
-                CommandIcon(MetroIcons.Plus, 15.dp, Metro.TextPrimary, onNew)
-            }
-            if (!medium) {
-                Spacer(Modifier.width(Metro.CommandButtonGap))
-                CommandIcon(MetroIcons.Sort, 20.dp, Metro.TextPrimary, onSort)
-                Spacer(Modifier.width(Metro.CommandButtonGap))
-                CommandIcon(MetroIcons.Search, 18.dp, Metro.TextPrimary, onSearch)
-            }
-            Spacer(Modifier.width(Metro.CommandButtonGap))
-            CommandIcon(MetroIcons.More, 15.dp, Metro.TextPrimary, onMore)
+/** 面包屑整条：段与段之间用右箭头分隔，最后一段为当前目录。 */
+@Composable
+private fun CrumbTrail(
+    crumbs: List<String>,
+    onCrumb: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.height(Metro.ToolBarHeight),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        crumbs.forEachIndexed { index, crumb ->
+            val first = index == 0
+            Spacer(Modifier.width(if (first) 15.dp else 13.dp))
+            MetroIcon(MetroIcons.ChevronRight, 4.dp, Metro.TextMuted)
+            Spacer(Modifier.width(if (first) 12.dp else 11.dp))
+            CrumbLabel(crumb, index == crumbs.lastIndex) { onCrumb(index) }
         }
     }
 }
@@ -365,15 +290,16 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** 命中区域占满整条命令栏的高度，悬停底色因此铺满一条而不是图标周围的小方块。 */
 @Composable
-private fun CommandIcon(icon: ImageVector, iconSize: Dp, tint: Color, onClick: () -> Unit) {
-    // 命中区域占满高度，和窗口按钮一致：悬停底色铺满整条命令栏，
-    // 而不是图标周围的一个小方块。
+private fun CommandIcon(command: BarCommand) {
     MetroCell(
         modifier = Modifier.size(Metro.CommandButtonWidth, Metro.ToolBarHeight),
-        onClick = onClick,
+        background = Metro.enabledBackground(command.enabled),
+        enabled = command.enabled,
+        onClick = command.onClick,
     ) {
-        MetroIcon(icon, iconSize, tint)
+        MetroIcon(command.icon, command.size, command.tint)
     }
 }
 
@@ -387,16 +313,22 @@ fun MetroWindowButtons(
     onRestore: () -> Unit,
     onClose: () -> Unit,
 ) {
+    // 前三个共用普通悬停底色，关闭按钮用 Windows 的红色实心。
+    val buttons = listOf(
+        MetroIcons.Minimize to onMinimize,
+        MetroIcons.Maximize to onMaximize,
+        MetroIcons.Restore to onRestore,
+        MetroIcons.Close to onClose,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        WindowButton(MetroIcons.Minimize, 12.dp, onMinimize)
-        WindowButton(MetroIcons.Maximize, 12.dp, onMaximize)
-        WindowButton(MetroIcons.Restore, 12.dp, onRestore)
-        WindowButton(MetroIcons.Close, 12.dp, onClose, dangerous = true)
+        buttons.forEachIndexed { index, (icon, onClick) ->
+            WindowButton(icon, onClick, dangerous = index == buttons.lastIndex)
+        }
     }
 }
 
 @Composable
-private fun WindowButton(icon: ImageVector, iconSize: Dp, onClick: () -> Unit, dangerous: Boolean = false) {
+private fun WindowButton(icon: ImageVector, onClick: () -> Unit, dangerous: Boolean = false) {
     MetroCell(
         modifier = Modifier.size(48.dp, Metro.TitleHeight),
         background = { hovered ->
@@ -408,33 +340,7 @@ private fun WindowButton(icon: ImageVector, iconSize: Dp, onClick: () -> Unit, d
         },
         onClick = onClick,
     ) {
-        MetroIcon(icon, iconSize, Metro.TextPrimary)
-    }
-}
-
-// ---- 排序栏
-
-/** 排序行：“Sort by:” + 强调色值 + 方向箭头；点击切换排序方向。 */
-@Composable
-fun MetroSortRow(label: String, ascending: Boolean, onClick: () -> Unit) {
-    val interaction = rememberInteractionState()
-    val rotation by animateFloatAsState(if (ascending) 0f else 180f, tween(180), label = "sortDirection")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(Metro.SortHeight)
-            .background(if (interaction.hovered) Metro.HoverWash else Color.Transparent)
-            .metroClickable(interaction, onClick = onClick)
-            .padding(start = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Sort by:", style = Metro.SortText)
-        Spacer(Modifier.width(23.dp))
-        Text(label, style = Metro.SortValue)
-        Spacer(Modifier.width(20.dp))
-        Box(Modifier.graphicsLayer { rotationZ = rotation }) {
-            MetroIcon(MetroIcons.ArrowUp, 10.dp, Metro.SortAccent)
-        }
+        MetroIcon(icon, 12.dp, Metro.TextPrimary)
     }
 }
 
@@ -511,11 +417,11 @@ fun MetroTileCell(
             modifier = Modifier
                 .width(Metro.TileWidth)
                 .background(
-                    when {
-                        selected -> Metro.TileSelected
-                        interaction.hovered -> Metro.TileHover
-                        else -> Color.Transparent
-                    },
+                    interaction.selectionBackground(
+                        selected = selected,
+                        selectedColor = Metro.TileSelected,
+                        hoverColor = Metro.TileHover,
+                    ),
                 ),
             horizontalAlignment = Alignment.Start,
         ) {

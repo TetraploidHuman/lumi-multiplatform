@@ -28,8 +28,8 @@ data class MetroTile(
     val detail: String = "",
     /** 文件夹的子项；文件恒为空，因此整棵树不可变。 */
     val children: List<MetroTile> = emptyList(),
-    /** 修改时间的排名，数值越大越新，0 表示未知。只在「按日期排序」时参与比较。 */
-    val modified: Int = 0,
+    /** 在所属文件夹里的录入次序，数值越大越晚创建。只在按日期排序时参与比较。 */
+    val created: Int = 0,
 ) {
     val isFolder: Boolean get() = kind == MetroFileKind.Folder
 
@@ -37,51 +37,93 @@ data class MetroTile(
         /**
          * 建一个文件夹。
          *
-         * 子项在这里按录入顺序补上修改时间排名：目录数据本身是手写的，
-         * 没有真实时间戳，用「越靠后越新」的约定给日期排序一个稳定的依据。
+         * 子项在这里按录入顺序补上创建次序：目录数据本身是手写的，
+         * 没有真实时间戳，用「越靠后越晚创建」的约定给日期排序一个稳定的依据。
          */
         fun folder(name: String, children: List<MetroTile> = emptyList()) =
             MetroTile(
                 name,
                 MetroFileKind.Folder,
-                children = children.mapIndexed { index, tile -> tile.copy(modified = index + 1) },
+                children = children.mapIndexed { index, tile -> tile.copy(created = index + 1) },
             )
+
+        /** 源码文件。 */
+        fun code(name: String) = MetroTile(name, MetroFileKind.Code, detail = "Lumi source")
+
+        /** 纯文本文档。 */
+        fun text(name: String, detail: String = "Text document") =
+            MetroTile(name, MetroFileKind.Text, detail = detail)
+
+        /** 配置文件。 */
+        fun config(name: String) = MetroTile(name, MetroFileKind.Config, detail = "Configuration")
+
+        /** 归档包；[detail] 形如 `ZIP archive 18.2 MB`。 */
+        fun archive(name: String, detail: String) = MetroTile(name, MetroFileKind.Archive, detail = detail)
+
+        /** 二进制文件；[detail] 说明它的实际类型。 */
+        fun binary(name: String, detail: String) = MetroTile(name, MetroFileKind.Binary, detail = detail)
+
+        /** 音频；[detail] 形如 `FLAC 04:12`。 */
+        fun audio(name: String, detail: String) = MetroTile(name, MetroFileKind.Audio, detail = detail)
+
+        /** 视频；[detail] 形如 `MP4 00:42`。 */
+        fun video(name: String, detail: String) = MetroTile(name, MetroFileKind.Video, detail = detail)
+
+        /** 图片，[thumb] 是缩略图编号。 */
+        fun image(name: String, thumb: Int) = MetroTile(
+            name,
+            MetroFileKind.Image,
+            if (thumb < 10) "thumb_0$thumb" else "thumb_$thumb",
+            "JPEG image",
+        )
     }
 }
 
-/** 一个可导航位置：面包屑路径 + 它包含的条目。 */
+/**
+ * 一个可导航位置。
+ *
+ * [levels] 从根到当前文件夹逐层给出条目集合，[crumbs] 是同一串层级对应的名字。
+ * 位置自带整条层级链，因此「回到第 n 层面包屑」只是取前缀，
+ * 不需要再回到目录树里按名字回查——这正是以往最脆弱的一环。
+ */
 data class MetroLocation(
     val crumbs: List<String>,
-    val entries: List<MetroTile>,
-)
+    val levels: List<List<MetroTile>>,
+) {
+    /** 当前位置包含的条目。 */
+    val entries: List<MetroTile> get() = levels.lastOrNull().orEmpty()
 
-/**
- * 网格的排序方式：按名称或按修改时间。
- *
- * 两种键都只由名称与 [MetroTile.modified] 决定，因此排序是纯函数，
- * 状态层只需要记住「当前用哪个键」。
- */
-enum class MetroSortKey(val label: String) {
-    Name("Name"),
-    Date("Date"),
-    ;
+    /** 进入 [tile] 这个子文件夹后的位置。 */
+    fun enter(tile: MetroTile): MetroLocation =
+        MetroLocation(crumbs + tile.name, levels + listOf(tile.children))
 
-    fun next(): MetroSortKey = if (this == Name) Date else Name
+    /** 回到第 [index] 层面包屑，前缀之外的层级被丢弃。 */
+    fun upTo(index: Int): MetroLocation {
+        val keep = (index + 1).coerceIn(1, levels.size)
+        return MetroLocation(crumbs.take(keep), levels.take(keep))
+    }
 
-    /** 条目在这个键下的比较器；同键视为相等，交给稳定排序保持原顺序。 */
-    fun comparator(): Comparator<MetroTile> = when (this) {
-        Name -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-        Date -> compareBy { it.modified }
+    /** 上一级；已在顶层时返回自身。 */
+    fun up(): MetroLocation = upTo(crumbs.lastIndex - 1)
+
+    companion object {
+        /** 从一页的根条目建立位置。 */
+        fun root(label: String, entries: List<MetroTile>): MetroLocation =
+            MetroLocation(listOf(label), listOf(entries))
     }
 }
 
 /**
- * 按给定键与方向排序。
+ * 按创建日期排列：新创建的排前面。
  *
- * 纯函数：同一个列表与同一组参数永远得到同一个结果，状态层只负责保存选择。
+ * 目录数据是手写的，没有真实时间戳，因此 [MetroTile.folder] 在构建时
+ * 会给每个子项写入它在录入顺序里的位置作为 [MetroTile.created]。
+ * 数值越大表示越晚创建，倒序排列即「新的在前」。
+ *
+ * 排序只是显示层的事，不改动目录树本身，所以是纯函数。
  */
-fun List<MetroTile>.sortedFor(key: MetroSortKey, ascending: Boolean): List<MetroTile> =
-    sortedWith(key.comparator().let { if (ascending) it else it.reversed() })
+fun List<MetroTile>.sortedByNewest(): List<MetroTile> =
+    sortedWith(compareByDescending { it.created })
 
 object MetroData {
 
@@ -93,13 +135,7 @@ object MetroData {
     // ---------------------------------------------------------------- 图片
     // 参考图里的图片库保留了照片预览。
 
-    private fun img(name: String, thumb: Int) =
-        MetroTile(
-            name,
-            MetroFileKind.Image,
-            if (thumb < 10) "thumb_0$thumb" else "thumb_$thumb",
-            "JPEG image",
-        )
+    private fun img(name: String, thumb: Int) = MetroTile.image(name, thumb)
 
     private val pictures: List<MetroTile> = listOf(
         img("cirque", 0), img("dly", 1), img("eye", 2), img("guardians", 3),
@@ -113,9 +149,9 @@ object MetroData {
 
     // ---------------------------------------------------------------- 源码
 
-    private fun code(name: String) = MetroTile(name, MetroFileKind.Code, detail = "Lumi source")
-    private fun text(name: String) = MetroTile(name, MetroFileKind.Text, detail = "Text document")
-    private fun cfg(name: String) = MetroTile(name, MetroFileKind.Config, detail = "Configuration")
+    private fun code(name: String) = MetroTile.code(name)
+    private fun text(name: String, detail: String = "Text document") = MetroTile.text(name, detail)
+    private fun cfg(name: String) = MetroTile.config(name)
 
     private val lumiSrc = MetroTile.folder(
         "src",
@@ -153,7 +189,7 @@ object MetroData {
             code("build.lumi"),
             cfg("lumi.toml"),
             text("README.md"),
-            MetroTile("CHANGELOG.md", MetroFileKind.Text, detail = "Markdown"),
+            text("CHANGELOG.md", "Markdown"),
         ),
     )
 
@@ -199,20 +235,20 @@ object MetroData {
                     text("metro-ui.md"),
                     text("navigation.md"),
                     text("acrylic.md"),
-                    MetroTile("api-reference.pdf", MetroFileKind.Text, detail = "PDF document"),
+                    text("api-reference.pdf", "PDF document"),
                 ),
             ),
             MetroTile.folder(
                 "Invoices",
                 listOf(
-                    MetroTile("2026-01.pdf", MetroFileKind.Text, detail = "PDF document"),
-                    MetroTile("2026-02.pdf", MetroFileKind.Text, detail = "PDF document"),
-                    MetroTile("2026-03.pdf", MetroFileKind.Text, detail = "PDF document"),
+                    text("2026-01.pdf", "PDF document"),
+                    text("2026-02.pdf", "PDF document"),
+                    text("2026-03.pdf", "PDF document"),
                 ),
             ),
             text("meeting-notes.md"),
             text("todo.txt"),
-            MetroTile("contract.docx", MetroFileKind.Text, detail = "Word document"),
+            text("contract.docx", "Word document"),
         ),
     )
 
@@ -221,17 +257,17 @@ object MetroData {
     private val downloads = MetroTile.folder(
         "Downloads",
         listOf(
-            MetroTile("lumi-sdk-1.4.0.zip", MetroFileKind.Archive, detail = "ZIP archive 18.2 MB"),
-            MetroTile("metro-icons.zip", MetroFileKind.Archive, detail = "ZIP archive 2.4 MB"),
-            MetroTile("wallpaper-pack.7z", MetroFileKind.Archive, detail = "7z archive 96 MB"),
-            MetroTile("installer.msi", MetroFileKind.Binary, detail = "Windows installer"),
-            MetroTile("lumi-vm.exe", MetroFileKind.Binary, detail = "Application 4.1 MB"),
-            MetroTile("release-notes.pdf", MetroFileKind.Text, detail = "PDF document"),
+            MetroTile.archive("lumi-sdk-1.4.0.zip", "ZIP archive 18.2 MB"),
+            MetroTile.archive("metro-icons.zip", "ZIP archive 2.4 MB"),
+            MetroTile.archive("wallpaper-pack.7z", "7z archive 96 MB"),
+            MetroTile.binary("installer.msi", "Windows installer"),
+            MetroTile.binary("lumi-vm.exe", "Application 4.1 MB"),
+            text("release-notes.pdf", "PDF document"),
             MetroTile.folder(
                 "font-pack",
                 listOf(
-                    MetroTile("SegoeUI.ttf", MetroFileKind.Binary, detail = "TrueType font"),
-                    MetroTile("Consolas.ttf", MetroFileKind.Binary, detail = "TrueType font"),
+                    MetroTile.binary("SegoeUI.ttf", "TrueType font"),
+                    MetroTile.binary("Consolas.ttf", "TrueType font"),
                 ),
             ),
         ),
@@ -245,20 +281,20 @@ object MetroData {
             MetroTile.folder(
                 "Neon Drift",
                 listOf(
-                    MetroTile("01 overture.flac", MetroFileKind.Audio, detail = "FLAC 04:12"),
-                    MetroTile("02 skyline.flac", MetroFileKind.Audio, detail = "FLAC 03:48"),
-                    MetroTile("03 afterglow.flac", MetroFileKind.Audio, detail = "FLAC 05:31"),
+                    MetroTile.audio("01 overture.flac", "FLAC 04:12"),
+                    MetroTile.audio("02 skyline.flac", "FLAC 03:48"),
+                    MetroTile.audio("03 afterglow.flac", "FLAC 05:31"),
                 ),
             ),
             MetroTile.folder(
                 "Night Lane",
                 listOf(
-                    MetroTile("01 headlights.mp3", MetroFileKind.Audio, detail = "MP3 03:20"),
-                    MetroTile("02 rain.mp3", MetroFileKind.Audio, detail = "MP3 04:05"),
+                    MetroTile.audio("01 headlights.mp3", "MP3 03:20"),
+                    MetroTile.audio("02 rain.mp3", "MP3 04:05"),
                 ),
             ),
-            MetroTile("demo-take-3.wav", MetroFileKind.Audio, detail = "WAV 02:58"),
-            MetroTile("cover.png", MetroFileKind.Image, "thumb_16", "PNG image"),
+            MetroTile.audio("demo-take-3.wav", "WAV 02:58"),
+            img("cover.png", 16),
         ),
     )
 
@@ -270,13 +306,13 @@ object MetroData {
             MetroTile.folder(
                 "Captures",
                 listOf(
-                    MetroTile("2026-10-12 21-04-11.mp4", MetroFileKind.Video, detail = "MP4 00:42"),
-                    MetroTile("2026-10-14 18-22-03.mp4", MetroFileKind.Video, detail = "MP4 01:18"),
+                    MetroTile.video("2026-10-12 21-04-11.mp4", "MP4 00:42"),
+                    MetroTile.video("2026-10-14 18-22-03.mp4", "MP4 01:18"),
                 ),
             ),
-            MetroTile("metro-demo.mp4", MetroFileKind.Video, detail = "MP4 02:14"),
-            MetroTile("vm-overview.mkv", MetroFileKind.Video, detail = "MKV 06:35"),
-            MetroTile("trailer.mov", MetroFileKind.Video, detail = "MOV 00:58"),
+            MetroTile.video("metro-demo.mp4", "MP4 02:14"),
+            MetroTile.video("vm-overview.mkv", "MKV 06:35"),
+            MetroTile.video("trailer.mov", "MOV 00:58"),
         ),
     )
 
@@ -323,9 +359,9 @@ object MetroData {
                     MetroTile.folder(
                         "Lumi",
                         listOf(
-                            MetroTile("lumi-vm.exe", MetroFileKind.Binary, detail = "Application"),
-                            MetroTile("runtime.dll", MetroFileKind.Binary, detail = "Library"),
-                            MetroTile("ui.skia.dll", MetroFileKind.Binary, detail = "Library"),
+                            MetroTile.binary("lumi-vm.exe", "Application"),
+                            MetroTile.binary("runtime.dll", "Library"),
+                            MetroTile.binary("ui.skia.dll", "Library"),
                         ),
                     ),
                 ),
@@ -343,14 +379,14 @@ object MetroData {
                     MetroTile.folder(
                         "System32",
                         listOf(
-                            MetroTile("kernel32.dll", MetroFileKind.Binary, detail = "Library"),
-                            MetroTile("shell32.dll", MetroFileKind.Binary, detail = "Library"),
+                            MetroTile.binary("kernel32.dll", "Library"),
+                            MetroTile.binary("shell32.dll", "Library"),
                         ),
                     ),
-                    MetroTile.folder("Fonts", listOf(MetroTile("segoeui.ttf", MetroFileKind.Binary, detail = "TrueType font"))),
+                    MetroTile.folder("Fonts", listOf(MetroTile.binary("segoeui.ttf", "TrueType font"))),
                 ),
             ),
-            MetroTile("pagefile.sys", MetroFileKind.Binary, detail = "System file"),
+            MetroTile.binary("pagefile.sys", "System file"),
         ),
     )
 
@@ -361,8 +397,8 @@ object MetroData {
             MetroTile.folder(
                 "Backups",
                 listOf(
-                    MetroTile("2026-09.zip", MetroFileKind.Archive, detail = "ZIP archive 240 MB"),
-                    MetroTile("2026-10.zip", MetroFileKind.Archive, detail = "ZIP archive 255 MB"),
+                    MetroTile.archive("2026-09.zip", "ZIP archive 240 MB"),
+                    MetroTile.archive("2026-10.zip", "ZIP archive 255 MB"),
                 ),
             ),
             MetroTile.folder("Media", listOf(videos, music)),
@@ -371,7 +407,7 @@ object MetroData {
 
     private val eDrive = MetroTile.folder(
         "DVD Drive (E:)",
-        listOf(MetroTile.folder("VIDEO_TS", listOf(MetroTile("VTS_01_1.VOB", MetroFileKind.Video, detail = "VOB 1.0 GB")))),
+        listOf(MetroTile.folder("VIDEO_TS", listOf(MetroTile.video("VTS_01_1.VOB", "VOB 1.0 GB")))),
     )
 
     // ---------------------------------------------------------------- 其他
@@ -401,52 +437,51 @@ object MetroData {
     private val thisPc = MetroTile.folder("This PC", listOf(cDrive, dDrive, eDrive))
 
     /**
-     * 侧栏条目：一个根目录加它的图标。
+     * 侧栏条目：一个页面、它的图标，以及该页打开时的初始位置。
      *
-     * 显示名直接取自根目录，因此名称只写一次；根目录表也由这份列表派生，
-     * 两者不会漂移。侧栏顺序即此列表顺序，[selectedNav] 是打开时的选中项。
+     * 名称取自 [page]，位置自带层级，因此条目只是把两者摆在一起，
+     * 增删页面时不会出现名字与内容错位。
      */
-    data class MetroNavItem(val root: MetroTile, val icon: ImageVector) {
-        val label: String get() = root.name
+    data class MetroNavItem(
+        val page: MetroPage,
+        val icon: ImageVector,
+        val location: MetroLocation,
+    ) {
+        val label: String get() = page.title
     }
 
+    /** 侧栏里按顺序排列的页面；「设置」不在此列，它被钉在面板最下方。 */
     val navItems: List<MetroNavItem> = listOf(
-        MetroNavItem(quickAccess, MetroIcons.Lightning),
-        MetroNavItem(oneDrive, MetroIcons.Cloud),
-        MetroNavItem(thisPc, MetroIcons.Monitor),
-        MetroNavItem(cDrive, MetroIcons.DriveStack),
-        MetroNavItem(dDrive, MetroIcons.DriveFlat),
-        MetroNavItem(eDrive, MetroIcons.DriveDisc),
-        MetroNavItem(network, MetroIcons.Network),
+        MetroNavItem(
+            MetroPage.Projects,
+            MetroIcons.Folder,
+            MetroLocation.root("项目", projects.children),
+        ),
+        MetroNavItem(
+            MetroPage.Editor,
+            MetroIcons.FileCode,
+            MetroLocation.root("编辑器", lumiRepo.children),
+        ),
+        MetroNavItem(
+            MetroPage.StartMenu,
+            MetroIcons.Monitor,
+            MetroLocation.root("开始菜单", pictures),
+        ),
+        MetroNavItem(
+            MetroPage.About,
+            MetroIcons.Computer,
+            MetroLocation.root("关于", emptyList()),
+        ),
     )
 
-    /** 侧栏名称到根目录的映射，供面包屑回溯使用。 */
-    private val roots: Map<String, List<MetroTile>> = navItems.associate { it.label to it.root.children }
+    /** 固定在面板最下方的「设置」。 */
+    val settingsNav: MetroNavItem = MetroNavItem(
+        MetroPage.Settings,
+        MetroIcons.Settings,
+        MetroLocation.root("设置", emptyList()),
+    )
 
-    /** 复刻界面打开时所在的位置，对应参考截图。 */
-    val initialLocation: MetroLocation =
-        MetroLocation(listOf("This PC", "Pictures", "Metroversal"), pictures)
-
-    fun rootFor(navLabel: String): MetroLocation =
-        MetroLocation(listOf(navLabel), roots[navLabel].orEmpty())
-
-    fun childLocation(parent: MetroLocation, tile: MetroTile): MetroLocation =
-        MetroLocation(parent.crumbs + tile.name, tile.children)
-
-    /** 把面包屑点击解析回那一层祖先的条目。 */
-    fun crumbLocation(current: MetroLocation, index: Int): MetroLocation {
-        val crumbs = current.crumbs.subList(0, index + 1)
-        return MetroLocation(crumbs, entriesFor(crumbs))
-    }
-
-    /** 沿面包屑逐层下钻；任何一层缺失都返回空列表。 */
-    private fun entriesFor(crumbs: List<String>): List<MetroTile> {
-        val root = crumbs.firstOrNull()?.let { roots[it] } ?: return emptyList()
-        return crumbs.drop(1).fold(root) { entries, name ->
-            entries.firstOrNull { it.name == name && it.isFolder }?.children ?: return emptyList()
-        }
-    }
-
-    /** 按名称查找侧栏下标，找不到时返回 -1。 */
-    fun navIndexOf(label: String): Int = navItems.indexOfFirst { it.label == label }
+    /** 按页面查侧栏条目；未知页面退回第一项。 */
+    fun navItemFor(page: MetroPage): MetroNavItem =
+        (navItems + settingsNav).firstOrNull { it.page == page } ?: navItems.first()
 }

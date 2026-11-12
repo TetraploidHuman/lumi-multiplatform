@@ -87,3 +87,21 @@ fun Modifier.tappable(
     .background(background)
     .pressable(state, enabled = enabled, role = role, onClickLabel = onClickLabel, onClick = onClick)
     .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+
+/**
+ * 「选中压过悬停」的底色。
+ *
+ * Metro 里所有列表项、标签页、图块、分段控件的优先级都一样：
+ * 选中时保持实心 [selectedColor]，否则悬停时铺 [hoverColor]，再否则透明。
+ * 这条规则原先在四个文件里各写了一遍，现在只有这一处。
+ */
+fun InteractionState.selectionBackground(
+    selected: Boolean,
+    selectedColor: Color,
+    hoverColor: Color,
+): Color = when {
+    selected -> selectedColor
+    hovered -> hoverColor
+    pressed -> hoverColor
+    else -> Color.Transparent
+}

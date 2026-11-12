@@ -22,11 +22,13 @@ object Metro {
     val TextSecondary = Color(0xFFCCCCCC)
     val TextNav = Color(0xFFECECEA)
     val TextMuted = Color(0xFF989896)
-    val TextChevron = Color(0xFF8F8F8D)
 
     /** 导航选中行实测 (92,146,192)。 */
     val NavSelected = Color(0xFF5B92C0)
-    val SortAccent = Color(0xFF6B8AA6)
+
+    /** 强调用的浅蓝，用于开关轨道这类次级高亮。 */
+    val Accent = Color(0xFF6B8AA6)
+
     val Divider = Color(0xFF787878)
 
     /** 底部命令栏当前项实测 (44,57,66)。 */
@@ -89,10 +91,8 @@ object Metro {
     /** 侧栏收起为图标轨道时的宽度。 */
     val NavRailWidth = 48.dp
     val TitleHeight = 33.dp
-    val ToolsHeight = 40.dp
     val NavRowHeight = 44.dp
 
-    val SortHeight = 57.dp
     val ToolBarHeight = 40.dp
     val BottomHeight = 40.dp
 
@@ -131,8 +131,11 @@ object Metro {
     val NavText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextNav)
     val CrumbText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextSecondary)
     val CrumbCurrent = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
-    val SortText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
-    val SortValue = SortText.copy(color = SortAccent)
+
+    /** 正文：命令栏、设置行、说明文字共用的 14sp 常规字。 */
+    val BodyText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
+    val BodyMuted = BodyText.copy(color = TextMuted)
+
     val TileLabel = TextStyle(
         fontFamily = sans,
         fontSize = 12.sp,

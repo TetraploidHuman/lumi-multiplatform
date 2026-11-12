@@ -6,7 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
 
 /**
@@ -88,6 +91,7 @@ interface LumiToolchain {
 class LumiEditorState(
     initialDocuments: List<LumiDocument>,
     val toolchain: LumiToolchain = LumiToolchain.Placeholder,
+    private val scope: CoroutineScope,
 ) {
     val documents = mutableStateListOf<LumiDocument>().apply { addAll(initialDocuments) }
     var activeDocumentId by mutableStateOf(initialDocuments.firstOrNull()?.id)
@@ -161,6 +165,31 @@ class LumiEditorState(
         lastRunSummary = null
     }
 
+    /** 当前是否可以做一次编译或运行：有活动文档且不在忙碌中。 */
+    val canRun: Boolean get() = activeDocument != null && !isBusy
+
+    /**
+     * 编译与运行共用的启动管线：后台执行、消费结果、结束时收起忙碌态。
+     *
+     * 两者只差动词和调用哪个工具链函数，因此收成一个私有入口；
+     * 外部只看到 [runActive] 与 [compileActive] 两个动作。
+     */
+    private fun invoke(verb: String, action: suspend LumiToolchain.(LumiDocument) -> LumiToolResult) {
+        val document = activeDocument?.takeIf { !isBusy } ?: return
+        beginWork()
+        scope.launch {
+            try {
+                consume(toolchain.action(document), verb)
+            } finally {
+                endWork()
+            }
+        }
+    }
+
+    fun runActive() = invoke("运行") { run(it.text, it.name) }
+
+    fun compileActive() = invoke("编译") { compile(it.text, it.name) }
+
     /** 把一次编译/运行结果并入输出面板，并把摘要写进状态栏。 */
     fun consume(result: LumiToolResult, verb: String) {
         lastRunSummary = when (result) {
@@ -213,20 +242,24 @@ fun main() {
 @Composable
 fun rememberLumiEditorState(
     toolchain: LumiToolchain = LumiToolchain.Placeholder,
-): LumiEditorState = remember(toolchain) {
-    LumiEditorState(
-        initialDocuments = listOf(
-            LumiDocument(
-                id = "main.lumi",
-                path = listOf("Lumi Samples", "src", "main.lumi"),
-                initialText = SampleSource,
+): LumiEditorState {
+    val scope = rememberCoroutineScope()
+    return remember(toolchain, scope) {
+        LumiEditorState(
+            initialDocuments = listOf(
+                LumiDocument(
+                    id = "main.lumi",
+                    path = listOf("Lumi Samples", "src", "main.lumi"),
+                    initialText = SampleSource,
+                ),
+                LumiDocument(
+                    id = "util.lumi",
+                    path = listOf("Lumi Samples", "src", "util.lumi"),
+                    initialText = "module util\n\nfun twice(value: Int): Int = value * 2\n",
+                ),
             ),
-            LumiDocument(
-                id = "util.lumi",
-                path = listOf("Lumi Samples", "src", "util.lumi"),
-                initialText = "module util\n\nfun twice(value: Int): Int = value * 2\n",
-            ),
-        ),
-        toolchain = toolchain,
-    )
+            toolchain = toolchain,
+            scope = scope,
+        )
+    }
 }

@@ -40,7 +40,7 @@ fun LumiTheme(
     }
 
     val colors = remember(dark, accent) {
-        val base = if (dark) LumiColors.dark() else LumiColors.light()
+        val base = LumiColors.of(dark)
         if (accent == null) base else base.withAccent(accent)
     }
     val typography = remember { LumiTypography.default() }
@@ -54,42 +54,23 @@ fun LumiTheme(
     }
 
     val materialScheme = remember(colors) {
-        if (colors.isDark) {
-            darkColorScheme(
-                primary = colors.accent,
-                onPrimary = colors.onAccent,
-                background = colors.surface,
-                onBackground = colors.textPrimary,
-                surface = colors.surface,
-                onSurface = colors.textPrimary,
-                surfaceVariant = colors.layer,
-                onSurfaceVariant = colors.textSecondary,
-                error = colors.error,
-            )
-        } else {
-            lightColorScheme(
-                primary = colors.accent,
-                onPrimary = colors.onAccent,
-                background = colors.surface,
-                onBackground = colors.textPrimary,
-                surface = colors.surface,
-                onSurface = colors.textPrimary,
-                surfaceVariant = colors.layer,
-                onSurfaceVariant = colors.textSecondary,
-                error = colors.error,
-            )
-        }
-    }
-
-    val squareShapes = remember {
-        Shapes(
-            extraSmall = RoundedCornerShape(0.dp),
-            small = RoundedCornerShape(0.dp),
-            medium = RoundedCornerShape(0.dp),
-            large = RoundedCornerShape(0.dp),
-            extraLarge = RoundedCornerShape(0.dp),
+        // 深浅两套 ColorScheme 的字段完全相同，所以先取默认的一版，
+        // 再把本项目的令牌覆盖进去，字段因此只写一遍。
+        val base = if (colors.isDark) darkColorScheme() else lightColorScheme()
+        base.copy(
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            background = colors.surface,
+            onBackground = colors.textPrimary,
+            surface = colors.surface,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.layer,
+            onSurfaceVariant = colors.textSecondary,
+            error = colors.error,
         )
     }
+
+    val squareShapes = remember { rightAngledShapes() }
 
     CompositionLocalProvider(
         LocalLumiColors provides colors,
@@ -103,4 +84,16 @@ fun LumiTheme(
             content = content,
         )
     }
+}
+
+/** Metro 只用直角，因此五档圆角全部为 0。 */
+private fun rightAngledShapes(): Shapes {
+    val square = RoundedCornerShape(0.dp)
+    return Shapes(
+        extraSmall = square,
+        small = square,
+        medium = square,
+        large = square,
+        extraLarge = square,
+    )
 }

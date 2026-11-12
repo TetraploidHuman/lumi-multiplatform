@@ -40,7 +40,6 @@ fun LumiIconButton(
         tint != null -> tint
         else -> colors.textPrimary
     }
-
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)

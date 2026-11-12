@@ -1,0 +1,163 @@
+package org.tetraploid.lumimultiplatform.ui.metro
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+
+/**
+ * 设置页。
+ *
+ * 与文件网格并列：左侧仍是同一个亚克力导航面板，右侧换成一张居中的设置表。
+ * 页面只有四行开关，全部状态都住在 [MetroState] 上，
+ * 因此这里只负责把状态摆出来，没有自己的组合内状态。
+ */
+@Composable
+fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, top = 16.dp),
+    ) {
+        Text("Settings", style = Metro.StartGroupTitle)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "外观与浏览行为。改动立即生效，仅用于本次会话。",
+            style = Metro.BodyText.copy(color = Metro.TextMuted),
+        )
+        Spacer(Modifier.height(16.dp))
+
+        SettingsGroup("浏览") {
+            MetroToggleRow(
+                label = "显示隐藏文件",
+                description = "在网格中显示以点开头的条目",
+                checked = state.showHiddenFiles,
+                onCheckedChange = { state.showHiddenFiles = it },
+            )
+            MetroToggleRow(
+                label = "缩略图预览",
+                description = "图片显示照片预览而不是类型图标",
+                checked = state.thumbnailsEnabled,
+                onCheckedChange = { state.thumbnailsEnabled = it },
+            )
+            MetroToggleRow(
+                label = "紧凑排布",
+                description = "缩小图块间距，一屏显示更多条目",
+                checked = state.compactSpacing,
+                onCheckedChange = { state.compactSpacing = it },
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        SettingsGroup("操作") {
+            MetroToggleRow(
+                label = "删除前确认",
+                description = "删除文件时先弹出确认",
+                checked = state.confirmDelete,
+                onCheckedChange = { state.confirmDelete = it },
+            )
+        }
+    }
+}
+
+/** 一组设置，带一行小标题与 1dp 分隔线。 */
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    Text(
+        text = title,
+        style = Metro.StartGroupTitle.copy(color = Metro.TextSecondary),
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Metro.Divider.copy(alpha = 0.4f)))
+    content()
+}
+
+/**
+ * 一行开关。
+ *
+ * Metro 没有圆角滑块：轨道是一条直角实心条，打开时填强调色，
+ * 滑块是落在轨道两端的小方块。整行可点，命中高度与导航条目一致。
+ */
+@Composable
+private fun MetroToggleRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    // 滑块位置跟着开关动画走，切换时不会瞬移。
+    val slide by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "toggleSlide",
+    )
+
+    MetroCell(
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        onClick = { onCheckedChange(!checked) },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = Metro.BodyText)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = description,
+                    style = Metro.TileLabel.copy(color = Metro.TextMuted),
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            ToggleTrack(checked = checked, slide = slide)
+        }
+    }
+}
+
+/** 直角开关轨道与滑块。 */
+@Composable
+private fun ToggleTrack(checked: Boolean, slide: Float) {
+    val density = LocalDensity.current
+    val trackWidth = 40.dp
+    val thumbSize = 12.dp
+    val inset = 3.dp
+    // 滑块要走的距离：轨道减去两侧留白与滑块自身宽度。
+    val travel = with(density) { (trackWidth - thumbSize - inset * 2).toPx() }
+
+    Box(
+        modifier = Modifier
+            .size(width = trackWidth, height = 18.dp)
+            .background(if (checked) Metro.Accent else Metro.TileGlyphBg),
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer { translationX = slide * travel }
+                .padding(start = inset)
+                .size(thumbSize)
+                .background(if (checked) Metro.TextPrimary else Metro.TextMuted),
+        )
+    }
+}

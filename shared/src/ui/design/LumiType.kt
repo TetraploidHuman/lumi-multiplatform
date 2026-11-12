@@ -28,70 +28,32 @@ data class LumiTypography(
         private val ui = FontFamily.SansSerif
         private val monoFamily = FontFamily.Monospace
 
+        /** 一个字号档位：[weight] 与 [letterSpacing] 只有需要时才写明。 */
+        private fun style(
+            size: Number,
+            lineHeight: Int,
+            weight: FontWeight = FontWeight.Normal,
+            letterSpacing: Double = 0.0,
+            family: FontFamily = ui,
+        ): TextStyle = TextStyle(
+            fontFamily = family,
+            fontSize = size.toFloat().sp,
+            lineHeight = lineHeight.sp,
+            fontWeight = weight,
+            letterSpacing = letterSpacing.em,
+        )
+
         fun default(): LumiTypography = LumiTypography(
-            display = TextStyle(
-                fontFamily = ui,
-                fontSize = 46.sp,
-                lineHeight = 52.sp,
-                fontWeight = FontWeight.Light,
-                letterSpacing = (-0.01).em,
-            ),
-            title = TextStyle(
-                fontFamily = ui,
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Light,
-            ),
-            subtitle = TextStyle(
-                fontFamily = ui,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            body = TextStyle(
-                fontFamily = ui,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-            ),
-            bodyStrong = TextStyle(
-                fontFamily = ui,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            caption = TextStyle(
-                fontFamily = ui,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.04.em,
-            ),
-            captionStrong = TextStyle(
-                fontFamily = ui,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.08.em,
-            ),
-            button = TextStyle(
-                fontFamily = ui,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            mono = TextStyle(
-                fontFamily = monoFamily,
-                fontSize = 13.5.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Normal,
-            ),
-            monoSmall = TextStyle(
-                fontFamily = monoFamily,
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Normal,
-            ),
+            display = style(46, 52, FontWeight.Light, letterSpacing = -0.01),
+            title = style(28, 34, FontWeight.Light),
+            subtitle = style(20, 26, FontWeight.SemiBold),
+            body = style(14, 20),
+            bodyStrong = style(14, 20, FontWeight.SemiBold),
+            caption = style(12, 16, letterSpacing = 0.04),
+            captionStrong = style(12, 16, FontWeight.SemiBold, letterSpacing = 0.08),
+            button = style(14, 18, FontWeight.SemiBold),
+            mono = style(13.5, 21, family = monoFamily),
+            monoSmall = style(12.5, 19, family = monoFamily),
         )
     }
 }

@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.imageResource
 import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
+import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
+import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 
 /** Metroversal 文件浏览器的可交互复刻。
  *
@@ -59,17 +61,19 @@ import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 fun MetroversalScreenPreview() {
     MetroversalScreen(wallpaper = MetroWallpaper.default)
 }
+
 @Composable
 fun MetroversalScreen(
     wallpaper: MetroWallpaper,
     initialNav: String? = null,
-    onExitToStart: (() -> Unit)? = null,
 ) {
     val state = rememberMetroState()
 
     // 从开始屏幕的图块进入时，跳到指定的侧栏条目。
     LaunchedEffect(initialNav) {
-        initialNav?.let(state::selectNavByLabel)
+        initialNav?.let { label ->
+            MetroPage.entries.firstOrNull { it.title == label }?.let(state::openPage)
+        }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -88,38 +92,98 @@ fun MetroversalScreen(
         Box(Modifier.fillMaxSize()) {
             MetroWallpaperBackground(wallpaper)
 
-            Row(Modifier.fillMaxSize()) {
-                AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse, onExitToStart)
+            Column(Modifier.fillMaxSize()) {
+                // 标题栏横跨整个窗口：侧栏从它下方开始，不再占用它的空间。
+                CaptionBar(state)
 
-                Column(Modifier.fillMaxSize().background(Metro.ContentBg)) {
-                    CaptionBar(state)
-                    MetroCommandBar(
-                        crumbs = state.crumbs,
-                        onCrumb = state::navigateToCrumb,
-                        onRefresh = state::refresh,
-                        onNew = state::newFolder,
-                        onSort = state::toggleSort,
-                        onSearch = { state.toast("Search") },
-                        onMore = { state.toast("More") },
-                    )
-                    MetroSortRow(state.sortLabel, state.sortAscending, state::toggleSort)
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        MetroTileGrid(state)
+                Row(Modifier.fillMaxSize()) {
+                    AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse)
+
+                    Box(Modifier.fillMaxSize().background(Metro.ContentBg)) {
+                        PageContent(state)
                     }
-                    MetroBottomBar(
-                        actions = MetroData.bottomActions,
-                        selectedAction = state.bottomAction,
-                        itemCount = state.visibleTiles.size,
-                        listView = state.listView,
-                        onAction = state::selectBottomAction,
-                        onToggleView = { state.listView = it },
-                        onCollapse = { state.toast("Collapse") },
-                    )
                 }
             }
 
             BlockingToast(state.toastText)
         }
+    }
+}
+
+/** 右侧内容区；按页面穷举，每一种页面各自决定自己的骨架。 */
+@Composable
+private fun PageContent(state: MetroState) {
+    when (state.page) {
+        MetroPage.Projects -> FolderPage(state)
+
+        MetroPage.Editor -> MetroMessagePage(
+            title = "编辑器",
+            description = "Lumi 语言编辑器将从这里打开。当前示例工程位于「项目」页。",
+        )
+
+        MetroPage.StartMenu -> MetroMessagePage(
+            title = "开始菜单",
+            description = "开始屏幕是应用的入口，右侧的图块布局在这里预览。",
+        )
+
+        MetroPage.About -> AboutPage()
+
+        MetroPage.Settings -> MetroSettingsPane(state, Modifier.fillMaxSize())
+    }
+}
+
+/** 文件网格页：命令栏 + 网格 + 底部栏。 */
+@Composable
+private fun FolderPage(state: MetroState) {
+    Column(Modifier.fillMaxSize()) {
+        MetroCommandBar(
+            crumbs = state.crumbs,
+            onCrumb = state::navigateToCrumb,
+            onRefresh = state::refresh,
+            onNew = state::newFolder,
+            onUp = state::goUpFolder,
+            canGoUp = state.canGoUpFolder,
+            onSearch = { state.placeholder("搜索") },
+            onMore = { state.placeholder("更多") },
+        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            MetroTileGrid(state)
+        }
+        MetroBottomBar(
+            actions = MetroData.bottomActions,
+            selectedAction = state.bottomAction,
+            itemCount = state.visibleTiles.size,
+            listView = state.listView,
+            onAction = state::selectBottomAction,
+            onToggleView = { state.listView = it },
+            onCollapse = { state.placeholder("收起") },
+        )
+    }
+}
+
+/** 尚未实现的页面：一行标题加一句说明，保持与其余页面相同的内边距。 */
+@Composable
+private fun MetroMessagePage(title: String, description: String) {
+    Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp)) {
+        Text(title, style = Metro.StartGroupTitle)
+        Spacer(Modifier.height(6.dp))
+        Text(description, style = Metro.BodyText.copy(color = Metro.TextMuted))
+    }
+}
+
+/** 关于页：一行版本信息与项目说明。 */
+@Composable
+private fun AboutPage() {
+    Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp)) {
+        Text("Lumi Multiplatform", style = Metro.StartGroupTitle)
+        Spacer(Modifier.height(6.dp))
+        Text("版本 0.1 · Compose Multiplatform", style = Metro.BodyText.copy(color = Metro.TextMuted))
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "一个用 Kotlin 与 Compose 复刻的 Windows 10 Mobile 风格界面，" +
+                "包含开始屏幕、文件浏览器与 Lumi 语言编辑器。",
+            style = Metro.BodyText.copy(color = Metro.TextSecondary),
+        )
     }
 }
 
@@ -131,7 +195,6 @@ private fun AcrylicNavPanel(
     wallpaper: ImageBitmap,
     width: Dp,
     collapse: Float,
-    onHome: (() -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier
@@ -146,32 +209,28 @@ private fun AcrylicNavPanel(
             },
     ) {
         Column(Modifier.fillMaxSize()) {
-            // 标题行让汉堡按钮固定在一处，只有 File 文字淡出，
-            // 收起时按钮因此不会跳动。
-            MetroNavTitleBar(
-                collapse = collapse,
-                onToggle = state::toggleNav,
-                onFile = { state.toast("File") },
-                onHome = onHome,
-            )
-            // 工具行用淡出，而不是整块换掉。
-            MetroNavTools(
-                canGoBack = state.canGoBack,
-                canGoForward = state.canGoForward,
-                onBack = state::goBack,
-                onForward = state::goForward,
-                onUp = state::goUp,
-                collapse = collapse,
-            )
-            MetroData.navItems.forEachIndexed { index, item ->
+            // 汉堡按钮现在住在标题栏最左侧，侧栏从第一条条目开始。
+            Spacer(Modifier.height(6.dp))
+            MetroData.navItems.forEach { item ->
                 MetroNavRow(
                     label = item.label,
                     icon = item.icon,
-                    selected = state.navIndex == index,
+                    selected = state.page == item.page,
                     collapse = collapse,
-                    onClick = { state.selectNav(index) },
+                    onClick = { state.openPage(item.page) },
                 )
             }
+
+            // 设置固定在面板最下方：它不属于文件层级，用弹簧把上面的列表撑开。
+            Spacer(Modifier.weight(1f))
+            MetroNavRow(
+                label = MetroData.settingsNav.label,
+                icon = MetroData.settingsNav.icon,
+                selected = state.page == MetroPage.Settings,
+                collapse = collapse,
+                onClick = { state.openPage(MetroPage.Settings) },
+            )
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -185,14 +244,31 @@ private fun CaptionBar(state: MetroState) {
             .background(Metro.ChromeBg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(12.dp))
+        // 返回箭头固定在标题栏最左侧：沿页面栈回到上一个页面。
+        MetroCell(
+            modifier = Modifier.size(48.dp, Metro.TitleHeight),
+            background = Metro.enabledBackground(state.canGoBackPage),
+            enabled = state.canGoBackPage,
+            onClick = state::goBackPage,
+        ) {
+            MetroIcon(MetroIcons.Back, 14.dp, if (state.canGoBackPage) Metro.TextPrimary else Metro.TextMuted)
+        }
+
+        // 汉堡按钮切换侧栏的展开／收起。
+        MetroCell(
+            modifier = Modifier.size(48.dp, Metro.TitleHeight),
+            onClick = state::toggleNav,
+        ) {
+            MetroIcon(MetroIcons.Menu, 13.dp, Metro.TextPrimary)
+        }
+
         WallpaperLabel(state)
         Spacer(Modifier.weight(1f))
         MetroWindowButtons(
-            onMinimize = { state.toast("Minimize") },
-            onMaximize = { state.toast("Maximize") },
-            onRestore = { state.toast("Restore") },
-            onClose = { state.toast("Close") },
+            onMinimize = { state.placeholder("最小化") },
+            onMaximize = { state.placeholder("最大化") },
+            onRestore = { state.placeholder("还原") },
+            onClose = { state.placeholder("关闭") },
         )
     }
 }
@@ -299,24 +375,30 @@ private fun MetroTileList(state: MetroState) {
             .padding(start = Metro.GridLeft),
     ) {
         state.visibleTiles.forEach { tile ->
-            MetroCell(
-                modifier = Modifier.fillMaxWidth().height(36.dp),
-                background = Metro.selectedBackground(
-                    selected = state.selectedTile == tile.name,
-                    fill = Metro.TileSelected,
-                    hover = Metro.TileHover,
-                ),
-                contentAlignment = Alignment.CenterStart,
-                onClick = {
-                    if (tile.isFolder) state.openTile(tile) else state.selectedTile = tile.name
-                },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(28.dp)) { MetroThumbnail(tile) }
-                    Spacer(Modifier.width(12.dp))
-                    Text(tile.name, style = Metro.TileLabel, maxLines = 1)
-                }
+            ListRow(tile, selected = state.selectedTile == tile.name) {
+                if (tile.isFolder) state.openTile(tile) else state.selectedTile = tile.name
             }
+        }
+    }
+}
+
+/** 列表视图的一行：缩略图 + 名称。 */
+@Composable
+private fun ListRow(tile: MetroTile, selected: Boolean, onClick: () -> Unit) {
+    MetroCell(
+        modifier = Modifier.fillMaxWidth().height(36.dp),
+        background = Metro.selectedBackground(
+            selected = selected,
+            fill = Metro.TileSelected,
+            hover = Metro.TileHover,
+        ),
+        contentAlignment = Alignment.CenterStart,
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp)) { MetroThumbnail(tile) }
+            Spacer(Modifier.width(12.dp))
+            Text(tile.name, style = Metro.TileLabel, maxLines = 1)
         }
     }
 }

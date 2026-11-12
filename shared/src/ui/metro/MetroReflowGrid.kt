@@ -22,6 +22,19 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
+ * 一份布局快照：列数与「图块名 → 槽位」的映射。
+ *
+ * 原先分成 `prevColumns` 与 `prevSlots` 两个可变字段，两者必须同步更新，
+ * 否则槽位与列数会来自不同时刻。合成一个值之后，它们不可能再不一致。
+ */
+private data class GridLayout(val columns: Int, val slots: Map<String, Int>) {
+    companion object {
+        fun of(tiles: List<MetroTile>, columns: Int) =
+            GridLayout(columns, tiles.withIndex().associate { (index, tile) -> tile.name to index })
+    }
+}
+
+/**
  * WinRT 风格的重排图块网格。
  *
  * 简单的 `chunked(columns)` 布局在列数变化时会硬切，观感生硬。
@@ -32,8 +45,8 @@ import kotlin.math.roundToInt
  * 每个单元格还能保持稳定标识。
  *
  * 保留两份几何快照：
- * - `prevColumns` / `prevSlots`：当前重排**之前**图块所在的位置；
- * - `columns` / `slotsOf(tiles)`：它们最终要到达的位置。
+ * - [previous]：当前重排**之前**图块所在的位置；
+ * - [current]：它们最终要到达的位置。
  *
  * 图块直接按**目标**槽位布局，再由一个共享动画把「上一槽位到零」的临时偏移
  * 驱动回零。上一份快照只在动画结束后才更新——提前替换会让偏移在第一帧就归零，
@@ -60,38 +73,33 @@ fun MetroReflowGrid(
 
     val safeColumns = columns.coerceAtLeast(1)
     // 记忆化，避免每次重组都重建映射。
-    val slots = remember(tiles) { slotsOf(tiles) }
+    val current = remember(tiles, safeColumns) { GridLayout.of(tiles, safeColumns) }
 
-    var prevColumns by remember { mutableStateOf(safeColumns) }
-    var prevSlots by remember { mutableStateOf(slots) }
+    var previous by remember { mutableStateOf(current) }
 
     // 几何一变就以 0 创建动画对象，因此第一帧就带着偏移。
     // 若改从 LaunchedEffect 启动，会有一帧进度仍是 1f，
     // 图块就会先闪到目标位置再滑回来。
-
-    val progress = remember(safeColumns, slots) {
-        val alreadyThere = prevColumns == safeColumns && prevSlots == slots
-        Animatable(if (alreadyThere) 1f else 0f)
+    val progress = remember(current) {
+        Animatable(if (previous == current) 1f else 0f)
     }
 
-    LaunchedEffect(safeColumns, slots) {
+    LaunchedEffect(current) {
         if (progress.value >= 1f) return@LaunchedEffect
 
         progress.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
 
         // 只在滑动结束后才更新快照，偏移因此全程非零。
-        prevColumns = safeColumns
-        prevSlots = slots
+        previous = current
     }
 
     // 每个图块的起始偏移，每次重排只算一次，而不是每帧都算。
-    val offsets = remember(slots, prevSlots, prevColumns, safeColumns, cellWidthPx, cellHeightPx, gapPx) {
-        slots.entries.associate { (name, toIndex) ->
-            val fromIndex = prevSlots[name] ?: toIndex
-            name to (
-                ((fromIndex % prevColumns) - (toIndex % safeColumns)) * (cellWidthPx + gapPx) to
-                    (((fromIndex / prevColumns) - (toIndex / safeColumns)) * cellHeightPx)
-                )
+    val offsets = remember(current, previous) {
+        current.slots.mapValues { (name, toIndex) ->
+            val fromIndex = previous.slots[name] ?: toIndex
+            val dx = ((fromIndex % previous.columns) - (toIndex % current.columns)) * (cellWidthPx + gapPx)
+            val dy = ((fromIndex / previous.columns) - (toIndex / current.columns)) * cellHeightPx
+            dx to dy
         }
     }
 
@@ -131,6 +139,3 @@ fun MetroReflowGrid(
         }
     }
 }
-
-private fun slotsOf(tiles: List<MetroTile>): Map<String, Int> =
-    tiles.withIndex().associate { (index, tile) -> tile.name to index }

@@ -31,6 +31,7 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.restingBackground
+import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
 
 /**
@@ -68,10 +69,11 @@ fun LumiListItem(
     val dimens = LocalLumiDimens.current
     val interaction = rememberInteractionState()
 
-    val background = when {
-        selected -> colors.accentSubtle
-        else -> interaction.restingBackground()
-    }
+    val background = interaction.selectionBackground(
+        selected = selected,
+        selectedColor = colors.accentSubtle,
+        hoverColor = colors.hover,
+    )
     val contentColor = when {
         selected -> colors.accent
         emphasize -> colors.textPrimary
@@ -134,7 +136,11 @@ fun LumiFlyoutItem(
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
     val interaction = rememberInteractionState()
-    val background = if (selected) colors.accentSubtle else interaction.restingBackground()
+    val background = interaction.selectionBackground(
+        selected = selected,
+        selectedColor = colors.accentSubtle,
+        hoverColor = colors.hover,
+    )
 
     Row(
         modifier = modifier
@@ -189,6 +195,9 @@ fun LumiFlyout(
 
 /**
  * 分段控件（Metro 的 RadioButtons 变体），用于主题这类互斥选择。
+ *
+ * 选中项用强调色实心，与列表项、标签页共用同一套
+ * 「选中压过悬停」的底色规则。
  */
 @Composable
 fun <T> LumiSegmented(
@@ -199,28 +208,49 @@ fun <T> LumiSegmented(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLumiColors.current
-    val typography = LocalLumiTypography.current
 
     Row(modifier = modifier.background(colors.layerAlt)) {
         options.forEach { option ->
-            val isSelected = option == selected
-            val interaction = rememberInteractionState()
-            val background = if (isSelected) colors.accent else Color.Transparent
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(32.dp)
-                    .tappable(interaction, background, role = Role.RadioButton) { onSelect(option) },
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = label(option),
-                    style = typography.captionStrong.copy(
-                        color = if (isSelected) colors.onAccent else colors.textSecondary,
-                    ),
-                )
-            }
+            SegmentButton(
+                label = label(option),
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+}
+
+/** 分段控件里的一段；单独成函数，`remember` 才有稳定的调用位置。 */
+@Composable
+private fun SegmentButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+    val interaction = rememberInteractionState()
+
+    // Metro 的选中态是实心强调色，悬停只在未选中时补一层浅底。
+    val background = when {
+        selected -> colors.accent
+        else -> interaction.restingBackground()
+    }
+
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .tappable(interaction, background, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = typography.captionStrong.copy(
+                color = if (selected) colors.onAccent else colors.textSecondary,
+            ),
+        )
     }
 }
 

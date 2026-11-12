@@ -84,26 +84,30 @@ private fun tokenAt(text: String, index: Int): LumiTokenSpan? {
     }
 }
 
-/** 字符串字面量的结束位置（不含换行；反斜杠转义跳过下一个字符）。 */
-private fun stringEnd(text: String, start: Int, quote: Char): Int {
-    var end = start + 1
-    while (end < text.length) {
-        when (text[end]) {
-            '\\' -> end += 2
-            quote -> return end + 1
-            '\n' -> return end
-            else -> end++
-        }
+/**
+ * 字符串字面量的结束位置（不含换行；反斜杠转义跳过下一个字符）。
+ *
+ * 从 [cursor] 往后找 [quote]，遇到换行即中止；尾递归因此不需要可变游标。
+ */
+private tailrec fun stringEnd(text: String, start: Int, quote: Char, cursor: Int = start + 1): Int {
+    if (cursor >= text.length) return text.length
+    return when (text[cursor]) {
+        '\\' -> stringEnd(text, start, quote, cursor + 2)
+        quote -> cursor + 1
+        '\n' -> cursor
+        else -> stringEnd(text, start, quote, cursor + 1)
     }
-    return text.length
 }
 
 /** 数字字面量的结束位置：允许小数点、下划线分隔与十六进制字母。 */
-private fun numberEnd(text: String, start: Int): Int {
-    var end = start
-    while (end < text.length && (text[end].isDigit() || text[end] in "._xXaAbBcCdDeEfF")) end++
-    return end
+private tailrec fun numberEnd(text: String, cursor: Int): Int {
+    if (cursor >= text.length) return cursor
+    if (!isNumberChar(text[cursor])) return cursor
+    return numberEnd(text, cursor + 1)
 }
+
+private fun isNumberChar(c: Char): Boolean =
+    c.isDigit() || c in "._xXaAbBcCdDeEfF"
 
 /**
  * 把 token 转成可直接绘制的 [AnnotatedString]，颜色来自当前主题。

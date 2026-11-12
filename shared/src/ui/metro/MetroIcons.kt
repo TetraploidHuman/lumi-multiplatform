@@ -170,6 +170,19 @@ object MetroIcons {
         }
     }
 
+    /** 齿轮：侧栏最下方的「设置」。 */
+    val Settings: ImageVector = icon("Settings") {
+        solid { circle(12f, 12f, 2.6f) }
+        stroke(1.6f) {
+            circle(12f, 12f, 8.4f)
+            // 四个方向的齿，画在圆外一点点，视觉上与圆连成一体。
+            poly(12f, 0.8f, 12f, 4.2f)
+            poly(12f, 19.8f, 12f, 23.2f)
+            poly(0.8f, 12f, 4.2f, 12f)
+            poly(19.8f, 12f, 23.2f, 12f)
+        }
+    }
+
     val Refresh: ImageVector = icon("Refresh") {
         stroke(1.6f) { moveTo(21f, 12.8f); arcTo(8.2f, 8.2f, 0f, true, true, 16.8f, 5f) }
         stroke(1.6f) { poly(12f, 1.2f, 17.2f, 5.2f, 12.4f, 9.4f) }

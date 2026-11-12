@@ -33,17 +33,30 @@ object MetroBlur {
     /** 降采样倍数：越大越糊。桌面 / Web 上 8~14 比较接近 Windows 亚克力。 */
     const val DEFAULT_DOWNSCALE = 10
 
-    /** 把 [src] 完整缩放绘制到 [target] 位图里。 */
-    fun blitImage(target: ImageBitmap, src: ImageBitmap) = drawInto(target) {
+    /**
+     * 把 [src] 的一块矩形区域绘制到 [target] 的整个范围。
+     *
+     * 三个公开函数都只是「取一部分源图、铺满目标位图」的不同参数组合，
+     * 因此共用这一次 `drawImage` 调用。
+     */
+    private fun scaleInto(
+        target: ImageBitmap,
+        src: ImageBitmap,
+        srcOffset: IntOffset = IntOffset.Zero,
+        srcSize: IntSize = IntSize(src.width, src.height),
+    ) = drawInto(target) {
         drawImage(
             image = src,
-            srcOffset = IntOffset.Zero,
-            srcSize = IntSize(src.width, src.height),
+            srcOffset = srcOffset,
+            srcSize = srcSize,
             dstOffset = IntOffset.Zero,
             dstSize = IntSize(target.width, target.height),
             filterQuality = FilterQuality.Low,
         )
     }
+
+    /** 把 [src] 完整缩放绘制到 [target] 位图里。 */
+    fun blitImage(target: ImageBitmap, src: ImageBitmap) = scaleInto(target, src)
 
     /** [src] 缩小 [downscale] 倍后的位图；放大回来就是廉价模糊。 */
     fun downsample(src: ImageBitmap, downscale: Int): ImageBitmap {
@@ -52,8 +65,7 @@ object MetroBlur {
             width = (src.width / downscale).coerceAtLeast(2),
             height = (src.height / downscale).coerceAtLeast(2),
         )
-        blitImage(target, src)
-        return target
+        return scaleInto(target, src).let { target }
     }
 
     /**
@@ -64,28 +76,22 @@ object MetroBlur {
     fun coverCrop(src: ImageBitmap, width: Int, height: Int): ImageBitmap {
         val srcAspect = src.width.toFloat() / src.height
         val dstAspect = width.toFloat() / height
-        val croppedWidth: Int
-        val croppedHeight: Int
-        if (srcAspect > dstAspect) {
-            croppedHeight = src.height
-            croppedWidth = (croppedHeight * dstAspect).toInt().coerceAtLeast(2)
-        } else {
-            croppedWidth = src.width
-            croppedHeight = (croppedWidth / dstAspect).toInt().coerceAtLeast(2)
-        }
 
+        // 源图更宽就裁两侧，更高就裁上下——两种情况下裁出的区域都保持目标宽高比。
+        val croppedWidth = if (srcAspect > dstAspect) (src.height * dstAspect).toInt() else src.width
+        val croppedHeight = if (srcAspect > dstAspect) src.height else (src.width / dstAspect).toInt()
+
+        val offset = IntOffset(
+            (src.width - croppedWidth.coerceAtLeast(2)) / 2,
+            (src.height - croppedHeight.coerceAtLeast(2)) / 2,
+        )
         val target = ImageBitmap(width, height)
-        drawInto(target) {
-            drawImage(
-                image = src,
-                srcOffset = IntOffset((src.width - croppedWidth) / 2, (src.height - croppedHeight) / 2),
-                srcSize = IntSize(croppedWidth, croppedHeight),
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(width, height),
-                filterQuality = FilterQuality.Low,
-            )
-        }
-        return target
+        return scaleInto(
+            target = target,
+            src = src,
+            srcOffset = offset,
+            srcSize = IntSize(croppedWidth.coerceAtLeast(2), croppedHeight.coerceAtLeast(2)),
+        ).let { target }
     }
 
     /**

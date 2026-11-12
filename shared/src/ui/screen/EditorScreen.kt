@@ -22,14 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import org.tetraploid.lumimultiplatform.ui.components.LumiCommand
 import org.tetraploid.lumimultiplatform.ui.components.LumiCommandBar
 import org.tetraploid.lumimultiplatform.ui.components.LumiDivider
@@ -50,13 +48,16 @@ import org.tetraploid.lumimultiplatform.ui.editor.CodeEditor
 import org.tetraploid.lumimultiplatform.ui.editor.FileListPanel
 import org.tetraploid.lumimultiplatform.ui.editor.LumiDocument
 import org.tetraploid.lumimultiplatform.ui.editor.LumiEditorState
-import org.tetraploid.lumimultiplatform.ui.editor.LumiToolchain
-import org.tetraploid.lumimultiplatform.ui.editor.LumiToolResult
 import org.tetraploid.lumimultiplatform.ui.editor.OutputPanel
 import org.tetraploid.lumimultiplatform.ui.editor.rememberLumiEditorState
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcons
 
-private enum class LayoutMode { Expanded, Medium, Compact }
+/** 三种布局档位，[label] 是状态栏里显示的名字。 */
+private enum class LayoutMode(val label: String) {
+    Expanded("宽屏布局"),
+    Medium("中屏布局"),
+    Compact("紧凑布局"),
+}
 
 /** 由可用宽度选择布局。 */
 private fun layoutModeFor(width: Dp): LayoutMode = when {
@@ -78,33 +79,9 @@ fun EditorScreen(
 private fun EditorContent(state: LumiEditorState) {
     val colors = LocalLumiColors.current
     val dimens = LocalLumiDimens.current
-    val scope = rememberCoroutineScope()
 
     var overflowExpanded by remember { mutableStateOf(false) }
-
     val activeDocument = state.activeDocument
-    val canRun = activeDocument != null && !state.isBusy
-
-    /**
-     * 编译与运行只差调用哪个工具链函数和动词，因此共用这一条启动管线：
-     * 后台执行、消费结果、结束时收起忙碌态。
-     */
-    val invoke: (verb: String, action: suspend LumiToolchain.(LumiDocument) -> LumiToolResult) -> Unit =
-        { verb, action ->
-            state.activeDocument?.takeIf { !state.isBusy }?.let { document ->
-                state.beginWork()
-                scope.launch {
-                    try {
-                        state.consume(state.toolchain.action(document), verb)
-                    } finally {
-                        state.endWork()
-                    }
-                }
-            }
-        }
-
-    val run: () -> Unit = { invoke("运行") { run(it.text, it.name) } }
-    val compile: () -> Unit = { invoke("编译") { compile(it.text, it.name) } }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -114,86 +91,12 @@ private fun EditorContent(state: LumiEditorState) {
         val mode = layoutModeFor(maxWidth)
 
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            LumiCommandBar(
-                onNavigationClick = {
-                    if (mode == LayoutMode.Compact) {
-                        state.isDrawerOpen = !state.isDrawerOpen
-                    } else {
-                        state.isNavVisible = !state.isNavVisible
-                    }
-                },
-                canGoBack = state.documents.size > 1,
-                onBackClick = { state.isOutputVisible = !state.isOutputVisible },
-                breadcrumb = activeDocument?.path ?: listOf("Lumi"),
-                commands = listOf(
-                    LumiCommand(
-                        icon = LumiIcons.Save,
-                        label = "保存",
-                        onClick = state::saveActive,
-                        enabled = activeDocument != null,
-                    ),
-                    LumiCommand(
-                        icon = LumiIcons.Build,
-                        label = "编译",
-                        onClick = compile,
-                        enabled = canRun,
-                    ),
-                    LumiCommand(
-                        icon = LumiIcons.Run,
-                        label = "运行",
-                        onClick = run,
-                        enabled = canRun,
-                        primary = true,
-                    ),
-                ),
-                overflow = {
-                    LumiOverflowButton(expanded = overflowExpanded) {
-                        overflowExpanded = true
-                    }
-                    LumiFlyout(
-                        expanded = overflowExpanded,
-                        onDismissRequest = { overflowExpanded = false },
-                        minWidth = 260,
-                    ) {
-                        LumiFlyoutItem("清空输出", onClick = {
-                            state.clearOutput()
-                            overflowExpanded = false
-                        })
-                        LumiFlyoutItem("显示/隐藏输出面板", onClick = {
-                            state.isOutputVisible = !state.isOutputVisible
-                            overflowExpanded = false
-                        })
-                        LumiDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            LumiStatusText("外观", modifier = Modifier.weight(1f))
-                        }
-                        LumiSegmented(
-                            options = LumiThemeMode.entries,
-                            selected = state.themeMode,
-                            onSelect = { state.themeMode = it },
-                            label = { mode ->
-                                when (mode) {
-                                    LumiThemeMode.System -> "跟随"
-                                    LumiThemeMode.Light -> "浅色"
-                                    LumiThemeMode.Dark -> "深色"
-                                }
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            LumiStatusText("强调色", modifier = Modifier.weight(1f))
-                        }
-                        AccentPicker(state = state)
-                        LumiDivider()
-                        LumiFlyoutItem("关于 Lumi", onClick = { overflowExpanded = false })
-                    }
-                },
+            EditorCommandBar(
+                state = state,
+                mode = mode,
+                activeDocument = activeDocument,
+                overflowExpanded = overflowExpanded,
+                onOverflowChange = { overflowExpanded = it },
             )
 
             if (activeDocument != null) {
@@ -272,6 +175,99 @@ private fun EditorContent(state: LumiEditorState) {
                 },
             )
         }
+    }
+}
+
+/** 顶部命令栏及其溢出菜单。 */
+@Composable
+private fun EditorCommandBar(
+    state: LumiEditorState,
+    mode: LayoutMode,
+    activeDocument: LumiDocument?,
+    overflowExpanded: Boolean,
+    onOverflowChange: (Boolean) -> Unit,
+) {
+    LumiCommandBar(
+        onNavigationClick = {
+            if (mode == LayoutMode.Compact) {
+                state.isDrawerOpen = !state.isDrawerOpen
+            } else {
+                state.isNavVisible = !state.isNavVisible
+            }
+        },
+        canGoBack = state.documents.size > 1,
+        onBackClick = { state.isOutputVisible = !state.isOutputVisible },
+        breadcrumb = activeDocument?.path ?: listOf("Lumi"),
+        commands = listOf(
+            LumiCommand(
+                icon = LumiIcons.Save,
+                label = "保存",
+                onClick = state::saveActive,
+                enabled = activeDocument != null,
+            ),
+            LumiCommand(
+                icon = LumiIcons.Build,
+                label = "编译",
+                onClick = state::compileActive,
+                enabled = state.canRun,
+            ),
+            LumiCommand(
+                icon = LumiIcons.Run,
+                label = "运行",
+                onClick = state::runActive,
+                enabled = state.canRun,
+                primary = true,
+            ),
+        ),
+        overflow = {
+            LumiOverflowButton(expanded = overflowExpanded) {
+                onOverflowChange(true)
+            }
+            LumiFlyout(
+                expanded = overflowExpanded,
+                onDismissRequest = { onOverflowChange(false) },
+                minWidth = 260,
+            ) {
+                LumiFlyoutItem("清空输出", onClick = {
+                    state.clearOutput()
+                    onOverflowChange(false)
+                })
+                LumiFlyoutItem("显示/隐藏输出面板", onClick = {
+                    state.isOutputVisible = !state.isOutputVisible
+                    onOverflowChange(false)
+                })
+                LumiDivider()
+                FlyoutSectionLabel("外观")
+                LumiSegmented(
+                    options = LumiThemeMode.entries,
+                    selected = state.themeMode,
+                    onSelect = { state.themeMode = it },
+                    label = { themeMode ->
+                        when (themeMode) {
+                            LumiThemeMode.System -> "跟随"
+                            LumiThemeMode.Light -> "浅色"
+                            LumiThemeMode.Dark -> "深色"
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+                FlyoutSectionLabel("强调色")
+                AccentPicker(state = state)
+                LumiDivider()
+                LumiFlyoutItem("关于 Lumi", onClick = { onOverflowChange(false) })
+            }
+        },
+    )
+}
+
+/** 浮出菜单里的一组小标题。 */
+@Composable
+private fun FlyoutSectionLabel(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LumiStatusText(text, modifier = Modifier.weight(1f))
     }
 }
 
@@ -379,13 +375,7 @@ private fun LumiStatusBar(
         LumiStatusText(state.lastRunSummary ?: "就绪", accent = state.lastRunSummary != null)
         Spacer(Modifier.weight(1f))
         LumiStatusText("${state.documents.size} 个文件")
-        LumiStatusText(
-            when (mode) {
-                LayoutMode.Expanded -> "宽屏布局"
-                LayoutMode.Medium -> "中屏布局"
-                LayoutMode.Compact -> "紧凑布局"
-            },
-        )
+        LumiStatusText(mode.label)
         LumiStatusText("Lumi 0.1")
     }
 }

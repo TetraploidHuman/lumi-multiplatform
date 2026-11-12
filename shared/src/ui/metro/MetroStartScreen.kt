@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
+import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 
 /** 开始屏幕（Windows 10 Mobile 风格）。
  *
@@ -30,12 +32,11 @@ import androidx.compose.ui.unit.dp
  *   宽窗口时并排、窄窗口时上下堆叠；
  * - 最底层是一张实时壁纸。
  *
- * @param onOpenFiles 图块请求打开文件浏览器时回调
+ * 图块自己通过 [LocalNavigate] 派发跳转，因此这里不需要任何回调参数。
  */
 @Composable
 fun MetroStartScreen(
     wallpaper: MetroWallpaper,
-    onOpenFiles: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -46,7 +47,6 @@ fun MetroStartScreen(
         Box(Modifier.fillMaxSize().background(Color(0x26000000)))
 
         StartContent(
-            onOpenFiles = onOpenFiles,
             groupTitles = listOf("高效工作", "浏览"),
             modifier = Modifier.fillMaxSize(),
         )
@@ -113,17 +113,9 @@ private val BoardPadding = 24.dp
  */
 @Composable
 private fun StartContent(
-    onOpenFiles: (String?) -> Unit,
     groupTitles: List<String>,
     modifier: Modifier = Modifier,
 ) {
-    val open: (MetroStartTile) -> Unit = { tile ->
-        when (val action = tile.action) {
-            is MetroStartAction.OpenFiles -> onOpenFiles(action.navLabel)
-            is MetroStartAction.Launch -> Unit
-        }
-    }
-
     BoxWithConstraints(modifier) {
         // 先在此取值，嵌套的滚动作用域就能用它们，而无需隐式接收者——
         // `BoxWithConstraintsScope` 在那里不允许隐式接收者。
@@ -132,7 +124,7 @@ private fun StartContent(
         val scrollY = rememberScrollState()
 
         val content: @Composable () -> Unit = {
-            Board(board.sideBySide, groupTitles, board.unit, board.gap, board.groupGap, open)
+            Board(board.sideBySide, groupTitles, board.unit, board.gap, board.groupGap)
         }
 
         // 两种独立布局，而不是一个布局挂条件修饰符。板面放得下时相对视口居中，
@@ -239,15 +231,14 @@ private fun Board(
     unit: Dp,
     gap: Dp,
     groupGap: Dp,
-    open: (MetroStartTile) -> Unit,
 ) {
     if (sideBySide) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(groupGap),
             verticalAlignment = Alignment.Top,
         ) {
-            StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
-            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
+            StartGroup(groupTitles[0]) { WorkTiles(unit, gap) }
+            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap) }
         }
     } else {
         Column(
@@ -257,8 +248,8 @@ private fun Board(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(groupGap),
         ) {
-            StartGroup(groupTitles[0]) { WorkTiles(unit, gap, open) }
-            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap, open) }
+            StartGroup(groupTitles[0]) { WorkTiles(unit, gap) }
+            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap) }
         }
     }
 }
@@ -279,16 +270,28 @@ private fun TileColumn(gap: Dp, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(gap), content = content)
 }
 
-/** 按跨度摆放一个图块，省掉每处重复的 `MetroStartCell` 参数。 */
+/**
+ * 按跨度摆放一个图块。
+ *
+ * 动作在这里统一派发：图块描述只说明「打开什么」，
+ * 具体跳转由 [LocalNavigate] 处理，布局代码因此完全不碰导航。
+ */
 @Composable
 private fun startTile(
     tile: MetroStartTile,
     unit: Dp,
     gap: Dp,
-    open: (MetroStartTile) -> Unit,
     cols: Int = 1,
     rows: Int = 1,
-) = MetroStartCell(tile, unit, cols = cols, rows = rows, gap = gap) { open(tile) }
+) {
+    val navigate = LocalNavigate.current
+    MetroStartCell(tile, unit, cols = cols, rows = rows, gap = gap) {
+        when (val action = tile.action) {
+            is MetroStartAction.OpenFiles -> navigate(LumiDestination.Files(action.navLabel))
+            is MetroStartAction.Launch -> Unit
+        }
+    }
+}
 
 /** 第一组，两条 6 单位的带：
  *
@@ -297,25 +300,25 @@ private fun startTile(
  *   （mail 跨满右侧 2x2 块的两行）
  */
 @Composable
-private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
+private fun WorkTiles(unit: Dp, gap: Dp) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         TileRow(gap) {
-            startTile(MetroStartData.mail, unit, gap, open, cols = 4, rows = 2)
+            startTile(MetroStartData.mail, unit, gap, cols = 4, rows = 2)
             TileColumn(gap) {
                 TileRow(gap) {
-                    startTile(MetroStartData.word, unit, gap, open)
-                    startTile(MetroStartData.excel, unit, gap, open)
+                    startTile(MetroStartData.word, unit, gap)
+                    startTile(MetroStartData.excel, unit, gap)
                 }
                 TileRow(gap) {
-                    startTile(MetroStartData.powerpoint, unit, gap, open)
-                    startTile(MetroStartData.store, unit, gap, open)
+                    startTile(MetroStartData.powerpoint, unit, gap)
+                    startTile(MetroStartData.store, unit, gap)
                 }
             }
         }
         TileRow(gap) {
-            startTile(MetroStartData.edge, unit, gap, open, cols = 2, rows = 2)
-            startTile(MetroStartData.nvidia, unit, gap, open, cols = 2, rows = 2)
-            startTile(MetroStartData.intel, unit, gap, open, cols = 2, rows = 2)
+            startTile(MetroStartData.edge, unit, gap, cols = 2, rows = 2)
+            startTile(MetroStartData.nvidia, unit, gap, cols = 2, rows = 2)
+            startTile(MetroStartData.intel, unit, gap, cols = 2, rows = 2)
         }
     }
 }
@@ -326,15 +329,15 @@ private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
  *   anime(2x2)     bilibili(4x2)
  */
 @Composable
-private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
+private fun BrowseTiles(unit: Dp, gap: Dp) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         TileRow(gap) {
-            startTile(MetroStartData.files, unit, gap, open, cols = 4, rows = 2)
-            startTile(MetroStartData.twitter, unit, gap, open, cols = 2, rows = 2)
+            startTile(MetroStartData.files, unit, gap, cols = 4, rows = 2)
+            startTile(MetroStartData.twitter, unit, gap, cols = 2, rows = 2)
         }
         TileRow(gap) {
-            startTile(MetroStartData.anime, unit, gap, open, cols = 2, rows = 2)
-            startTile(MetroStartData.bilibili, unit, gap, open, cols = 4, rows = 2)
+            startTile(MetroStartData.anime, unit, gap, cols = 2, rows = 2)
+            startTile(MetroStartData.bilibili, unit, gap, cols = 4, rows = 2)
         }
     }
 }

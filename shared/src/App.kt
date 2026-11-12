@@ -5,9 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,41 +15,33 @@ import androidx.compose.ui.Modifier
 import org.tetraploid.lumimultiplatform.ui.metro.MetroStartScreen
 import org.tetraploid.lumimultiplatform.ui.metro.MetroWallpaper
 import org.tetraploid.lumimultiplatform.ui.metro.MetroversalScreen
-
-/** 顶层页面。 */
-private sealed interface Screen {
-    /** 开始屏幕。 */
-    data object Start : Screen
-
-    /** 文件浏览器，[navLabel] 是进入时要定位的侧栏条目。 */
-    data class Files(val navLabel: String? = null) : Screen
-}
+import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
+import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 
 /**
- * 应用入口。
+ * 应用入口：唯一持有页面栈的地方。
  *
- * 从 Metro 开始屏幕启动；点击文件资源管理器图块后淡入 Metroversal 文件浏览器。
+ * 导航函数经 [LocalNavigate] 下发，页面内部任何节点都能直接跳转，
+ * 因此这里只回答「当前在哪一页」，不再把回调逐层往下传。
  */
 @Composable
 fun App() {
-    var screen by remember { mutableStateOf<Screen>(Screen.Start) }
+    var destination by remember { mutableStateOf<LumiDestination>(LumiDestination.Start) }
+    val navigate: (LumiDestination) -> Unit = { destination = it }
 
-    AnimatedContent(
-        targetState = screen,
-        transitionSpec = { fadeIn(tween(280)).togetherWith(fadeOut(tween(180))) },
-        label = "screen",
-    ) { current ->
-        when (current) {
-            Screen.Start -> MetroStartScreen(
-                wallpaper = MetroWallpaper.default,
-                onOpenFiles = { navLabel -> screen = Screen.Files(navLabel) },
-            )
-
-            is Screen.Files -> MetroversalScreen(
-                wallpaper = MetroWallpaper.default,
-                initialNav = current.navLabel,
-                onExitToStart = { screen = Screen.Start },
-            )
+    CompositionLocalProvider(LocalNavigate provides navigate) {
+        AnimatedContent(
+            targetState = destination,
+            transitionSpec = { fadeIn(tween(280)).togetherWith(fadeOut(tween(180))) },
+            label = "screen",
+        ) { current ->
+            when (current) {
+                LumiDestination.Start -> MetroStartScreen(wallpaper = MetroWallpaper.default)
+                is LumiDestination.Files -> MetroversalScreen(
+                    wallpaper = MetroWallpaper.default,
+                    initialNav = current.navLabel,
+                )
+            }
         }
     }
 }

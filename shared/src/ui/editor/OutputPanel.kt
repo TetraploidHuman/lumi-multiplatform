@@ -81,28 +81,36 @@ fun OutputPanel(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            val count = state.outputChannel.countIn(state)
-            if (count == 0) {
+            if (state.outputChannel.isEmpty(state)) {
                 BasicText(
                     text = "暂无内容。编译或运行后可在此查看结果。",
                     style = typography.body.copy(color = colors.textTertiary),
                 )
             } else {
-                when (state.outputChannel) {
-                    LumiOutputChannel.Output -> state.output.forEach { LogRow(it) }
-                    LumiOutputChannel.Problems -> state.problems.forEach { ProblemRow(it) }
-                    LumiOutputChannel.VmLog -> state.vmLog.forEach { LogRow(it) }
-                    LumiOutputChannel.Bytecode -> state.bytecode.forEach { line ->
-                        BasicText(
-                            text = line,
-                            style = typography.monoSmall.copy(color = colors.syntax.plain),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                ChannelRows(state)
             }
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 当前通道的全部条目；四个通道的渲染方式各自不同，因此在这里分派。 */
+@Composable
+private fun ChannelRows(state: LumiEditorState) {
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+
+    when (state.outputChannel) {
+        LumiOutputChannel.Output -> state.output.forEach { LogRow(it) }
+        LumiOutputChannel.Problems -> state.problems.forEach { ProblemRow(it) }
+        LumiOutputChannel.VmLog -> state.vmLog.forEach { LogRow(it) }
+        LumiOutputChannel.Bytecode -> state.bytecode.forEach { line ->
+            BasicText(
+                text = line,
+                style = typography.monoSmall.copy(color = colors.syntax.plain),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -115,19 +123,21 @@ private fun LumiOutputChannel.countIn(state: LumiEditorState): Int = when (this)
     LumiOutputChannel.VmLog -> state.vmLog.size
 }
 
-/** 级别的符号前缀与颜色。 */
+private fun LumiOutputChannel.isEmpty(state: LumiEditorState): Boolean = countIn(state) == 0
+
+/** 日志级别对应的符号与文字色。诊断用的图标色另见 [diagnosticTint]。 */
 @Composable
-private fun LumiLogLevel.marker(): Pair<String, Color> {
-    val colors = LocalLumiColors.current
-    return when (this) {
-        LumiLogLevel.Info -> "·" to colors.textSecondary
-        LumiLogLevel.Success -> "✓" to colors.success
-        LumiLogLevel.Warning -> "!" to colors.warning
-        LumiLogLevel.Error -> "×" to colors.error
-    }
+private fun LumiLogLevel.marker(): Pair<String, Color> = symbol() to diagnosticTint()
+
+/** 级别符号；纯数据，与主题无关。 */
+private fun LumiLogLevel.symbol(): String = when (this) {
+    LumiLogLevel.Info -> "·"
+    LumiLogLevel.Success -> "✓"
+    LumiLogLevel.Warning -> "!"
+    LumiLogLevel.Error -> "×"
 }
 
-/** 诊断级别对应的颜色：错误与警告用语义色，其余用次要文字色。 */
+/** 级别对应的颜色：错误与警告用语义色，其余用次要文字色。 */
 @Composable
 private fun LumiLogLevel.diagnosticTint(): Color = when (this) {
     LumiLogLevel.Error -> LocalLumiColors.current.error
