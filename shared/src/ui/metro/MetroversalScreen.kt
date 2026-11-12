@@ -1,6 +1,8 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -110,16 +112,28 @@ fun MetroversalScreen(
     }
 }
 
-/** 右侧内容区：页面之间淡入淡出，与开始屏幕→浏览器那层过渡保持同一节奏。 */
+/**
+ * 右侧内容区：页面之间横向滑入滑出。
+ *
+ * 方向跟着页面在侧栏里的先后顺序走：往下面的页面走时新页从右侧进，
+ * 往上走时从左侧进，和文件网格的翻页手感一致。
+ */
 @Composable
 private fun PageContent(state: MetroState) {
     AnimatedContent(
         targetState = state.page,
-        transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(140))) },
+        transitionSpec = {
+            val forward = targetState.ordinal >= initialState.ordinal
+            val sign = if (forward) 1 else -1
+            val enter = fadeIn(tween(220)) + slideInHorizontally(tween(220)) { sign * it / 18 }
+            val exit = fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { -sign * it / 18 }
+
+            (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> tween(0) })
+        },
         label = "page",
     ) { page ->
         when (page) {
-            MetroPage.Projects -> FolderPage(state)
+            MetroPage.Projects -> FolderPage(state, page)
 
             MetroPage.Editor -> MetroMessagePage(
                 title = "编辑器",
@@ -138,27 +152,33 @@ private fun PageContent(state: MetroState) {
     }
 }
 
-/** 文件网格页：命令栏 + 网格 + 底部栏。 */
+/**
+ * 文件网格页：命令栏 + 网格 + 底部栏。
+ *
+ * 所有数据都按 [page] 取自己那一份：切页动画期间旧页仍在组合，
+ * 若读取共享的当前位置，旧页会拿到新页的条目并误播一次重排动画。
+ */
 @Composable
-private fun FolderPage(state: MetroState) {
+private fun FolderPage(state: MetroState, page: MetroPage) {
+    val trailKey = page to state.crumbsOf(page)
     Column(Modifier.fillMaxSize()) {
         MetroCommandBar(
-            crumbs = state.crumbs,
+            crumbs = state.crumbsOf(page),
             onCrumb = state::navigateToCrumb,
             onRefresh = state::refresh,
             onNew = state::newFolder,
             onUp = state::goUpFolder,
-            canGoUp = state.canGoUpFolder,
+            canGoUp = state.crumbsOf(page).size > 1,
             onSearch = { state.placeholder("搜索") },
             onMore = { state.placeholder("更多") },
         )
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            MetroTileGrid(state)
+            MetroTileGrid(state, page, trailKey)
         }
         MetroBottomBar(
             actions = MetroData.bottomActions,
             selectedAction = state.bottomAction,
-            itemCount = state.visibleTiles.size,
+            itemCount = state.visibleTilesOf(page).size,
             listView = state.listView,
             onAction = state::selectBottomAction,
             onToggleView = { state.listView = it },
@@ -312,33 +332,41 @@ private fun WallpaperLabel(state: MetroState) {
 // ------------------------------------------------------------------ 网格
 
 @Composable
-private fun MetroTileGrid(state: MetroState) {
+private fun MetroTileGrid(state: MetroState, page: MetroPage, trailKey: Pair<MetroPage, List<String>>) {
     if (state.listView) {
-        MetroTileList(state)
+        MetroTileList(state, page)
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = ((maxWidth - Metro.GridLeft) / (Metro.TileWidth + Metro.TileGap))
             .toInt().coerceAtLeast(1)
+        val tiles = state.visibleTilesOf(page)
 
-        // 只有切换位置才做动画。改变尺寸（收起侧栏、调整窗口）**不能**重启过渡，
+        // 只有切换文件夹才做动画。改变尺寸（收起侧栏、调整窗口）**不能**重启过渡，
         // 否则多层网格会叠在一起，缩略图随之闪烁。
+        //
+        // 切页由外层 [PageContent] 负责，因此页面变化时用零时长过渡，
+        // 不再顺带播一次文件夹滑动。
         AnimatedContent(
-            targetState = state.crumbs,
+            targetState = trailKey,
             transitionSpec = {
-                // 沿前进方向滑入：前进从右侧进，后退从左侧进。
-                val sign = if (state.direction == NavDirection.Back) -1 else 1
-                val enter = fadeIn(tween(190)) + slideInHorizontally(tween(190)) { sign * it / 26 }
-                val exit = fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -sign * it / 26 }
+                if (initialState.first != targetState.first) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    // 沿前进方向滑入：前进从右侧进，后退从左侧进。
+                    val sign = if (state.direction == NavDirection.Back) -1 else 1
+                    val enter = fadeIn(tween(190)) + slideInHorizontally(tween(190)) { sign * it / 26 }
+                    val exit = fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -sign * it / 26 }
 
-                // 尺寸变换会在中间宽度重新测量网格，令列数来回翻转并重启重排动画，
-                // 切换文件夹时的抖动就是这么来的。
-                (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> tween(0) })
+                    // 尺寸变换会在中间宽度重新测量网格，令列数来回翻转并重启重排动画，
+                    // 切换文件夹时的抖动就是这么来的。
+                    (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> tween(0) })
+                }
             },
             label = "grid",
         ) { _ ->
             MetroTileRows(
-                tiles = state.visibleTiles,
+                tiles = tiles,
                 columns = columns,
                 selectedTile = state.selectedTile,
                 onSelect = { state.selectedTile = it },
@@ -381,14 +409,14 @@ private fun MetroTileRows(
 }
 
 @Composable
-private fun MetroTileList(state: MetroState) {
+private fun MetroTileList(state: MetroState, page: MetroPage) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = Metro.GridLeft),
     ) {
-        state.visibleTiles.forEach { tile ->
+        state.visibleTilesOf(page).forEach { tile ->
             ListRow(tile, selected = state.selectedTile == tile.name) {
                 if (tile.isFolder) state.openTile(tile) else state.selectedTile = tile.name
             }

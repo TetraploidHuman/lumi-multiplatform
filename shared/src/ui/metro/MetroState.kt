@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,7 +50,7 @@ class MetroState(private val scope: CoroutineScope) {
     fun openPage(next: MetroPage) {
         if (next == page) return
         history += next
-        resetFolderHistory(MetroData.navItemFor(next).location)
+        selectedTile = null
         direction = NavDirection.Forward
     }
 
@@ -60,50 +61,96 @@ class MetroState(private val scope: CoroutineScope) {
             return
         }
         history.removeAt(history.lastIndex)
-        resetFolderHistory(MetroData.navItemFor(page).location)
+        selectedTile = null
         direction = NavDirection.Back
     }
 
     // ---- 文件夹层级 ------------------------------------------------------
 
     /**
-     * 当前页面里文件夹层级的访问栈。
+     * 一页里文件夹层级的访问轨迹。
      *
-     * 与页面栈分开：页面栈回答「哪个页面」，这里回答「页面内的哪一层文件夹」，
-     * 因此面包屑的后退不会把你带到别的页面去。
+     * 轨迹是不可变的，跳转只是换一个新的轨迹，回溯与前进都是取下标。
      */
-    private val folderHistory = mutableStateListOf(MetroData.navItemFor(MetroPage.Projects).location)
-    private var folderIndex = 0
+    private data class FolderTrail(val history: List<MetroLocation>, val index: Int) {
+        val location: MetroLocation get() = history[index]
 
-    var location by mutableStateOf(MetroData.navItemFor(MetroPage.Projects).location)
-        private set
+        /** 记下一次跳转，并丢弃前进方向上残留的历史。 */
+        fun push(next: MetroLocation): FolderTrail =
+            FolderTrail(history.take(index + 1) + next, index + 1)
+
+        /** 沿历史前后走 [delta] 步；越界时保持原样。 */
+        fun step(delta: Int): FolderTrail {
+            val target = index + delta
+            return if (target in history.indices) copy(index = target) else this
+        }
+
+        companion object {
+            /** 一页刚打开时的轨迹：只有它自己的根位置。 */
+            fun of(page: MetroPage) =
+                MetroData.navItemFor(page).location.let { FolderTrail(listOf(it), 0) }
+        }
+    }
+
+    /**
+     * 每个页面各自的浏览轨迹。
+     *
+     * 分开保存有一个关键作用：切页动画期间旧页仍在组合，若两页共用一个
+     * `location`，旧页会拿到新页的条目，网格因此误播一次重排动画——
+     * 那正是「切菜单时闪过一下文件夹动画」的来源。
+     */
+    private val trails = mutableStateMapOf<MetroPage, FolderTrail>()
+
+    /** 取某页的轨迹；尚未访问过的页面返回它的根位置。 */
+    private fun trailOf(target: MetroPage): FolderTrail =
+        trails[target] ?: FolderTrail.of(target)
+
+    /** 某页当前的浏览位置。 */
+    fun locationOf(target: MetroPage): MetroLocation = trailOf(target).location
+
+    /** 某页当前的面包屑。 */
+    fun crumbsOf(target: MetroPage): List<String> = locationOf(target).crumbs
+
+    /** 某页当前位置的条目，新创建的排在前面。 */
+    fun visibleTilesOf(target: MetroPage): List<MetroTile> =
+        locationOf(target).entries.sortedByNewest()
+
+    /** 当前页的位置、面包屑与条目，供命令栏与底部栏直接读取。 */
+    val location: MetroLocation get() = locationOf(page)
+    val crumbs: List<String> get() = crumbsOf(page)
+    val visibleTiles: List<MetroTile> get() = visibleTilesOf(page)
 
     /** 驱动网格滑动动画。 */
     var direction by mutableStateOf(NavDirection.None)
         private set
 
-    val crumbs: List<String> get() = location.crumbs
-
-    /** 文件夹层级上是否还能退回上一层。 */
+    /** 当前页的文件夹层级上是否还能退回上一层。 */
     val canGoUpFolder: Boolean get() = location.crumbs.size > 1
 
-    /** 文件夹层级上是否还能后退／前进。 */
-    val canGoBackFolder: Boolean get() = folderIndex > 0
-    val canGoForwardFolder: Boolean get() = folderIndex < folderHistory.lastIndex
+    /** 当前页的文件夹层级上是否还能后退／前进。 */
+    val canGoBackFolder: Boolean get() = trailOf(page).index > 0
+    val canGoForwardFolder: Boolean get() = trailOf(page).index < trailOf(page).history.lastIndex
+
+    /** 把新的轨迹写回当前页。 */
+    private fun commit(next: FolderTrail, nextDirection: NavDirection) {
+        trails[page] = next
+        selectedTile = null
+        direction = nextDirection
+    }
 
     /** 进入文件夹；无法进入时说明原因。 */
     fun openTile(tile: MetroTile) {
         when {
             !tile.isFolder -> toast("${tile.name} 是文件")
             tile.children.isEmpty() -> toast("${tile.name} 是空的")
-            else -> pushFolder(location.enter(tile), NavDirection.Forward)
+            else -> commit(trailOf(page).push(location.enter(tile)), NavDirection.Forward)
         }
     }
 
     /** 点击面包屑；最后一段就是当前文件夹，因此是空操作。 */
     fun navigateToCrumb(index: Int) {
         if (index >= location.crumbs.lastIndex) return
-        pushFolder(location.upTo(index), NavDirection.Back)
+        commit(trailOf(page).push(location.upTo(index)), NavDirection.Back)
     }
 
     /** 向上按钮：离开当前文件夹。 */
@@ -112,7 +159,7 @@ class MetroState(private val scope: CoroutineScope) {
             toast("已经在最顶层")
             return
         }
-        pushFolder(location.up(), NavDirection.Back)
+        commit(trailOf(page).push(location.up()), NavDirection.Back)
     }
 
     fun goBackFolder() = stepFolder(-1)
@@ -120,31 +167,9 @@ class MetroState(private val scope: CoroutineScope) {
     fun goForwardFolder() = stepFolder(+1)
 
     private fun stepFolder(delta: Int) {
-        val target = folderIndex + delta
-        if (target !in folderHistory.indices) return
-        folderIndex = target
-        location = folderHistory[target]
-        selectedTile = null
-        direction = if (delta < 0) NavDirection.Back else NavDirection.Forward
-    }
-
-    /** 记下一次文件夹跳转，并丢弃前进方向上残留的历史。 */
-    private fun pushFolder(next: MetroLocation, nextDirection: NavDirection) {
-        while (folderHistory.size > folderIndex + 1) folderHistory.removeAt(folderHistory.lastIndex)
-        folderHistory += next
-        folderIndex = folderHistory.lastIndex
-        location = next
-        selectedTile = null
-        direction = nextDirection
-    }
-
-    /** 切页时重置文件夹层级，避免把上一页的路径带过来。 */
-    private fun resetFolderHistory(next: MetroLocation) {
-        folderHistory.clear()
-        folderHistory += next
-        folderIndex = 0
-        location = next
-        selectedTile = null
+        val trail = trailOf(page)
+        if (trail.step(delta) === trail) return
+        commit(trail.step(delta), if (delta < 0) NavDirection.Back else NavDirection.Forward)
     }
 
     // ---- 设置页的开关 ----------------------------------------------------
@@ -189,14 +214,6 @@ class MetroState(private val scope: CoroutineScope) {
     fun newFolder() {
         toast("新建文件夹")
     }
-
-    /**
-     * 当前位置的条目，新创建的排在前面。
-     *
-     * 排序规则只有一条，因此不再需要排序状态或切换入口；
-     * 需要换顺序时改这里一个函数即可。
-     */
-    val visibleTiles: List<MetroTile> get() = location.entries.sortedByNewest()
 
     /**
      * 尚未实现的占位动作。
