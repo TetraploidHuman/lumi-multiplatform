@@ -101,7 +101,14 @@ fun MetroversalScreen(
                 Row(Modifier.fillMaxSize()) {
                     AcrylicNavPanel(state, wallpaperBitmap, navWidth, collapse)
 
-                    Box(Modifier.fillMaxSize().background(Metro.ContentBg)) {
+                    // 内容区裁到自己的边界：页面滑动时新页从侧面进入，
+                    // 若不裁剪会越界压到左侧的导航面板上。
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Metro.ContentBg)
+                            .clipToBounds(),
+                    ) {
                         PageContent(state)
                     }
                 }
