@@ -2,6 +2,14 @@ product:
   type: kmp/lib
   platforms: [ jvm, android, wasmJs ]
 
+# 国内网络下 maven.google.com 经常连不上，每次校验构件都要等 HTTP 超时（约 12s），
+# 表现为「一直卡在准备阶段」。这里把默认的 mavenGoogle 换成阿里云镜像：
+# 镜像命中就快，未收录的构件会立即 404 并回落到 Maven Central。
+repositories:
+  - id: mavenGoogle
+    url: https://maven.aliyun.com/repository/google
+  - url: https://maven.aliyun.com/repository/public
+
 dependencies:
   - $compose.runtime
   - $compose.foundation

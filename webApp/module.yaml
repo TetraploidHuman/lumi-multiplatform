@@ -1,5 +1,12 @@
 product: wasm-js/app
 
+# 国内网络下 maven.google.com 经常连不上，校验构件时每次都要等 HTTP 超时。
+# 用阿里云镜像替换默认的 mavenGoogle 源。
+repositories:
+  - id: mavenGoogle
+    url: https://maven.aliyun.com/repository/google
+  - url: https://maven.aliyun.com/repository/public
+
 dependencies:
   - //shared
   - $compose.ui
