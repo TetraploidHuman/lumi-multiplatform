@@ -248,6 +248,7 @@ private fun AcrylicNavPanel(
 
 @Composable
 private fun CaptionBar(state: MetroState) {
+    val navigate = LocalNavigate.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -255,14 +256,18 @@ private fun CaptionBar(state: MetroState) {
             .background(Metro.ChromeBg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 返回箭头固定在标题栏最左侧：沿页面栈回到上一个页面。
+        // 返回箭头固定在标题栏最左侧。
+        //
+        // 它始终可点：页面栈里还有上一页就回退，否则退回开始屏幕。
+        // 之前按 `canGoBackPage` 禁用，导致刚进入文件浏览器时（栈里只有一页）
+        // 箭头是灰的、点不动。
         MetroCell(
             modifier = Modifier.size(48.dp, Metro.TitleHeight),
-            background = Metro.enabledBackground(state.canGoBackPage),
-            enabled = state.canGoBackPage,
-            onClick = state::goBackPage,
+            onClick = {
+                if (state.canGoBackPage) state.goBackPage() else navigate(LumiDestination.Start)
+            },
         ) {
-            MetroIcon(MetroIcons.Back, 14.dp, if (state.canGoBackPage) Metro.TextPrimary else Metro.TextMuted)
+            MetroIcon(MetroIcons.Back, 14.dp, Metro.TextPrimary)
         }
 
         WallpaperLabel(state)
