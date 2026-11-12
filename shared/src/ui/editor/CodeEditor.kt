@@ -134,37 +134,3 @@ private fun List<LumiTokenSpan>.clippedTo(start: Int, length: Int): List<LumiTok
             )
         }
 }
-
-/**
- * 仅渲染行号，供拆分布局或轻量预览复用。
- */
-@Composable
-fun LumiGutter(
-    lineCount: Int,
-    modifier: Modifier = Modifier,
-    currentLine: Int = 0,
-    width: Dp = LocalLumiDimens.current.gutterWidth.dp,
-) {
-    val colors = LocalLumiColors.current
-    val typography = LocalLumiTypography.current
-
-    Column(
-        modifier = modifier
-            .width(width)
-            .fillMaxHeight()
-            .background(colors.gutterBackground)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.End,
-    ) {
-        repeat(lineCount) { index ->
-            BasicText(
-                text = (index + 1).toString(),
-                style = typography.mono.copy(
-                    color = if (index == currentLine) colors.accent else colors.textTertiary,
-                ),
-                maxLines = 1,
-                modifier = Modifier.padding(end = 12.dp),
-            )
-        }
-    }
-}

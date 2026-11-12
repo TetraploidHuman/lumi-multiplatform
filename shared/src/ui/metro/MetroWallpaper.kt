@@ -3,24 +3,15 @@ package org.tetraploid.lumimultiplatform.ui.metro
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import org.tetraploid.lumimultiplatform.resources.Res
 import org.tetraploid.lumimultiplatform.resources.wallpaper_aurora
 import org.tetraploid.lumimultiplatform.resources.wallpaper_canyon
 import org.tetraploid.lumimultiplatform.resources.wallpaper_forest
 import org.tetraploid.lumimultiplatform.resources.wallpaper_night
 import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.imageResource
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -53,25 +44,5 @@ fun MetroWallpaperBackground(wallpaper: MetroWallpaper, modifier: Modifier = Mod
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier.fillMaxSize().clipToBounds(),
-    )
-}
-
-/**
- * 把壁纸图片绘制到给定范围，供亚克力模糊层复用。
- * [image] 是已经解码好的位图，避免每帧重新解码。
- */
-fun DrawScope.drawWallpaperImage(
-    image: ImageBitmap,
-    alpha: Float = 1f,
-    blurDownscale: Int = 1,
-) {
-    drawImage(
-        image = if (blurDownscale > 1) MetroBlur.downsample(image, blurDownscale) else image,
-        srcOffset = IntOffset.Zero,
-        srcSize = IntSize(image.width, image.height),
-        dstOffset = IntOffset.Zero,
-        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-        alpha = alpha,
-        filterQuality = FilterQuality.Low,
     )
 }

@@ -252,13 +252,3 @@ fun RowScope.LumiOverflowButton(
     )
 }
 
-/**
- * 空的占位色块，用于代码编辑区尚未接通时保持布局稳定。
- */
-@Composable
-fun LumiPlaceholderBlock(
-    modifier: Modifier = Modifier,
-    color: Color = LocalLumiColors.current.layerAlt,
-) {
-    Box(modifier = modifier.background(color))
-}

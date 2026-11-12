@@ -103,20 +103,26 @@ class MetroState(private val scope: CoroutineScope) {
     // ---- 排序 ------------------------------------------------------------
 
     /**
-     * 复刻界面里的排序行只做展示：翻转时在 "Name" 与 "Date" 之间切换标签并
-     * 旋转箭头，网格仍保持文件夹本身的顺序。
+     * 排序行：点击在「名称」与「日期」之间切换。
+     *
+     * 名称用升序（A→Z），日期用降序（新→旧），方向完全由键决定，
+     * 所以箭头与标签永远一致，不需要再记一个可能与之矛盾的方向变量。
+     * 排序只作用于显示，不改动目录树本身。
      */
-    var sortAscending by mutableStateOf(true)
+    var sortKey by mutableStateOf(MetroSortKey.Name)
         private set
 
-    val sortLabel: String get() = if (sortAscending) "Name" else "Date"
+    val sortLabel: String get() = sortKey.label
+
+    val sortAscending: Boolean get() = sortKey == MetroSortKey.Name
 
     fun toggleSort() {
-        sortAscending = !sortAscending
+        sortKey = sortKey.next()
     }
 
-    /** 当前位置的条目，保持文件夹本身的顺序。 */
-    val visibleTiles: List<MetroTile> get() = location.entries
+    /** 当前位置的条目，按当前排序键排列。 */
+    val visibleTiles: List<MetroTile>
+        get() = location.entries.sortedFor(sortKey, sortAscending)
 
     // ---- 选中 ------------------------------------------------------------
 

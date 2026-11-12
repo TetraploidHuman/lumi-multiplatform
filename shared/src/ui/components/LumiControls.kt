@@ -14,15 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -32,7 +29,6 @@ import androidx.compose.ui.window.PopupProperties
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
-import org.tetraploid.lumimultiplatform.ui.design.pressable
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.restingBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
@@ -121,65 +117,6 @@ fun LumiListItem(
             trailing()
         }
         Spacer(Modifier.width(12.dp))
-    }
-}
-
-/**
- * Metro 拨动开关：直角滑块，打开时整条填充强调色。
- */
-@Composable
-fun LumiToggleSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    label: String? = null,
-) {
-    val colors = LocalLumiColors.current
-    val typography = LocalLumiTypography.current
-    val interaction = rememberInteractionState()
-
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = 40.dp)
-            .background(if (interaction.hovered) colors.hover else Color.Transparent)
-            .pressable(interaction, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
-            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .width(40.dp)
-                .height(18.dp)
-                .background(
-                    if (enabled && checked) colors.accent else colors.layerAlt,
-                    RoundedCornerShape(0.dp),
-                ),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                    .padding(horizontal = 3.dp)
-                    .size(12.dp)
-                    .background(
-                        when {
-                            !enabled -> colors.textTertiary
-                            checked -> colors.onAccent
-                            else -> colors.textSecondary
-                        },
-                        RoundedCornerShape(0.dp),
-                    ),
-            )
-        }
-        if (label != null) {
-            BasicText(
-                text = label,
-                style = typography.body.copy(
-                    color = if (enabled) colors.textPrimary else colors.textTertiary,
-                ),
-            )
-        }
     }
 }
 

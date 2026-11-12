@@ -23,22 +23,7 @@ object LumiIcons {
         moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
     }
 
-    val Forward: ImageVector = icon("Forward") {
-        moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f)
-    }
-
     val Run: ImageVector = icon("Run") {
-        moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close()
-    }
-
-    val Stop: ImageVector = icon("Stop") {
-        moveTo(7f, 7f); horizontalLineTo(17f)
-        verticalLineTo(17f)
-        horizontalLineTo(7f)
-        close()
-    }
-
-    val Play: ImageVector = icon("Play") {
         moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close()
     }
 
@@ -86,19 +71,6 @@ object LumiIcons {
         moveTo(18f, 6f); lineTo(6f, 18f)
     }
 
-    val Add: ImageVector = icon("Add") {
-        moveTo(12f, 5f); verticalLineTo(19f)
-        moveTo(5f, 12f); horizontalLineTo(19f)
-    }
-
-    val ChevronDown: ImageVector = icon("ChevronDown") {
-        moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f)
-    }
-
-    val ChevronRight: ImageVector = icon("ChevronRight") {
-        moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f)
-    }
-
     val Console: ImageVector = icon("Console") {
         moveTo(4f, 5f); horizontalLineTo(20f); verticalLineTo(19f); horizontalLineTo(4f); close()
         moveTo(7f, 10f); lineTo(10f, 13f); lineTo(7f, 16f)
@@ -142,42 +114,17 @@ object LumiIcons {
         moveTo(4f, 7f); horizontalLineTo(20f)
         moveTo(4f, 12f); horizontalLineTo(20f)
         moveTo(4f, 17f); horizontalLineTo(20f)
-        // 涓変釜婊戝潡锛氱敤鐭珫绾挎爣璁?
+        // 三个滑块：用短竖线标记
         moveTo(8f, 5f); verticalLineTo(9f)
         moveTo(15f, 10f); verticalLineTo(14f)
         moveTo(10f, 15f); verticalLineTo(19f)
     }
 
-    val Palette: ImageVector = icon("Palette") {
-        moveTo(12f, 3f); arcTo(9f, 9f, 0f, true, true, 21f, 12f)
-        arcTo(9f, 9f, 0f, true, true, 12f, 21f)
-        arcTo(9f, 9f, 0f, true, true, 3f, 12f)
-        arcTo(9f, 9f, 0f, true, true, 12f, 3f)
-        close()
-        moveTo(9f, 9f); horizontalLineTo(9.01f)
-        moveTo(15f, 9f); horizontalLineTo(15.01f)
-        moveTo(9f, 15f); horizontalLineTo(9.01f)
-    }
 
     val Refresh: ImageVector = icon("Refresh") {
         moveTo(19f, 12f); arcTo(7f, 7f, 0f, false, true, 5f, 12f)
         moveTo(5f, 7f); verticalLineTo(12f); horizontalLineTo(10f)
     }
 
-    val Robot: ImageVector = icon("Robot") {
-        moveTo(5f, 8f); horizontalLineTo(19f); verticalLineTo(18f); horizontalLineTo(5f); close()
-        moveTo(12f, 4f); verticalLineTo(8f)
-        moveTo(9f, 12f); horizontalLineTo(9.01f)
-        moveTo(15f, 12f); horizontalLineTo(15.01f)
-        moveTo(9f, 15f); horizontalLineTo(15f)
-    }
 
-    val Document: ImageVector = icon("Document") {
-        moveTo(5f, 4f); horizontalLineTo(14f); lineTo(19f, 9f)
-        verticalLineTo(20f)
-        horizontalLineTo(5f)
-        close()
-        moveTo(9f, 12f); horizontalLineTo(15f)
-        moveTo(9f, 16f); horizontalLineTo(15f)
-    }
 }

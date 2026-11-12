@@ -41,7 +41,6 @@ import org.tetraploid.lumimultiplatform.ui.components.LumiOverflowButton
 import org.tetraploid.lumimultiplatform.ui.components.LumiPivotItem
 import org.tetraploid.lumimultiplatform.ui.components.LumiSegmented
 import org.tetraploid.lumimultiplatform.ui.components.LumiStatusText
-import org.tetraploid.lumimultiplatform.ui.components.LumiToggleSwitch
 import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
 import org.tetraploid.lumimultiplatform.ui.design.LumiTheme
 import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode

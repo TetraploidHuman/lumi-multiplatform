@@ -118,11 +118,6 @@ class LumiEditorState(
     val activeDocument: LumiDocument?
         get() = documents.firstOrNull { it.id == activeDocumentId }
 
-    fun selectPreviousDocument() {
-        val index = documents.indexOfFirst { it.id == activeDocumentId }
-        documents.getOrNull(index - 1)?.let { activeDocumentId = it.id }
-    }
-
     internal fun beginWork() {
         isBusy = true
     }
@@ -144,10 +139,6 @@ class LumiEditorState(
         if (activeDocumentId == id) {
             activeDocumentId = documents.getOrNull(index)?.id ?: documents.lastOrNull()?.id
         }
-    }
-
-    fun updateText(text: String) {
-        activeDocument?.text = text
     }
 
     fun saveActive() {

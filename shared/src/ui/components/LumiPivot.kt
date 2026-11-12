@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -141,52 +140,6 @@ private fun PivotTab(
                     if (selected) colors.accent else colors.accent.copy(alpha = 0f),
                 ),
         )
-    }
-}
-
-/**
- * 侧边 Pivot（竖向变体），用于宽屏右侧停靠面板。
- */
-@Composable
-fun LumiVerticalPivot(
-    items: List<LumiPivotItem>,
-    selectedKey: String,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalLumiColors.current
-    val typography = LocalLumiTypography.current
-
-    Column(modifier = modifier.background(colors.layer)) {
-        items.forEach { item ->
-            val selected = item.key == selectedKey
-            val interaction = rememberInteractionState()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .tappable(
-                        interaction,
-                        background = if (selected) colors.accentSubtle else interaction.restingBackground(),
-                        role = Role.Tab,
-                    ) { onSelect(item.key) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(if (selected) colors.accent else Color.Transparent),
-                )
-                BasicText(
-                    text = item.title,
-                    style = typography.captionStrong.copy(
-                        color = if (selected) colors.accent else colors.textSecondary,
-                    ),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-            }
-        }
     }
 }
 

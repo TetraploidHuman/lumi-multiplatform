@@ -28,12 +28,24 @@ data class MetroTile(
     val detail: String = "",
     /** 文件夹的子项；文件恒为空，因此整棵树不可变。 */
     val children: List<MetroTile> = emptyList(),
+    /** 修改时间的排名，数值越大越新，0 表示未知。只在「按日期排序」时参与比较。 */
+    val modified: Int = 0,
 ) {
     val isFolder: Boolean get() = kind == MetroFileKind.Folder
 
     companion object {
+        /**
+         * 建一个文件夹。
+         *
+         * 子项在这里按录入顺序补上修改时间排名：目录数据本身是手写的，
+         * 没有真实时间戳，用「越靠后越新」的约定给日期排序一个稳定的依据。
+         */
         fun folder(name: String, children: List<MetroTile> = emptyList()) =
-            MetroTile(name, MetroFileKind.Folder, children = children)
+            MetroTile(
+                name,
+                MetroFileKind.Folder,
+                children = children.mapIndexed { index, tile -> tile.copy(modified = index + 1) },
+            )
     }
 }
 
@@ -42,6 +54,34 @@ data class MetroLocation(
     val crumbs: List<String>,
     val entries: List<MetroTile>,
 )
+
+/**
+ * 网格的排序方式：按名称或按修改时间。
+ *
+ * 两种键都只由名称与 [MetroTile.modified] 决定，因此排序是纯函数，
+ * 状态层只需要记住「当前用哪个键」。
+ */
+enum class MetroSortKey(val label: String) {
+    Name("Name"),
+    Date("Date"),
+    ;
+
+    fun next(): MetroSortKey = if (this == Name) Date else Name
+
+    /** 条目在这个键下的比较器；同键视为相等，交给稳定排序保持原顺序。 */
+    fun comparator(): Comparator<MetroTile> = when (this) {
+        Name -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        Date -> compareBy { it.modified }
+    }
+}
+
+/**
+ * 按给定键与方向排序。
+ *
+ * 纯函数：同一个列表与同一组参数永远得到同一个结果，状态层只负责保存选择。
+ */
+fun List<MetroTile>.sortedFor(key: MetroSortKey, ascending: Boolean): List<MetroTile> =
+    sortedWith(key.comparator().let { if (ascending) it else it.reversed() })
 
 object MetroData {
 
