@@ -1,6 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -36,46 +35,58 @@ object Metro {
     /** 底部工具栏当前视图按钮实测 (38,38,38)。 */
     val IconItemSelected = Color(0xFF262626)
 
-    // ---- interaction states -------------------------------------------------
+    // ---- 交互状态
 
-    /** Hover wash for items on the dark content area. */
+    /** 深色内容区条目的悬停底色。 */
     val HoverWash = Color(0x14FFFFFF)
 
-    /** Hover wash for items inside the acrylic panel. */
+    /** 亚克力面板内条目的悬停底色。 */
     val NavHover = Color(0x1FFFFFFF)
 
-    /** Selected tile background in the grid. */
+    /** 网格中选中图块的底色。 */
     val TileSelected = Color(0x335B94BF)
 
-    /** Hover background for a grid tile. */
+    /** 网格中图块的悬停底色。 */
     val TileHover = Color(0x14FFFFFF)
 
-    /** Close button hover, Windows uses a red fill. */
+    /** 关闭按钮悬停：Windows 用红色实心。 */
     val CloseHover = Color(0xFFC42B1C)
 
-    /** Backdrop behind a file-type glyph in the grid. */
+    /**
+     * 标准外壳底色：悬停时为悬停色，否则透明。
+     *
+     * Metro 只有一种反馈模型，所以每个单元格都用这些函数取底色，
+     * 而不是各自重复同样的二分支 `when`。
+     */
+    val HoverBackground: (Boolean) -> Color = { hovered -> if (hovered) HoverWash else Color.Transparent }
+
+    /** 与 [HoverBackground] 相同，但当前项保持实心 [fill]。 */
+    fun selectedBackground(
+        selected: Boolean,
+        fill: Color,
+        hover: Color = HoverWash,
+    ): (Boolean) -> Color = { hovered ->
+        when {
+            selected -> fill
+            hovered -> hover
+            else -> Color.Transparent
+        }
+    }
+
+    /** 控件禁用时恒为透明的 [HoverBackground]。 */
+    fun enabledBackground(enabled: Boolean): (Boolean) -> Color = { hovered ->
+        if (enabled && hovered) HoverWash else Color.Transparent
+    }
+
+    /** 网格中文件类型图标的底色。 */
     val TileGlyphBg = Color(0xFF2A2A2A)
 
-    /** Folder glyph colour, the Metro accent blue. */
+    /** 文件夹图标颜色，取 Metro 强调蓝。 */
     val FolderTint = Color(0xFF7EB6DC)
-
-    /**
-     * 导航栏是亚克力面板：壁纸透过率实测 0.2（即 tint 不透明度 0.8），
-     * tint 自上而下 32,31,30 → 43,39,38，透出的就是桌面壁纸的明暗。
-     */
-    val NavTintTop = Color(0xFF201F1E)
-    val NavTintBottom = Color(0xFF2B2726)
-    const val NavWallpaperAlpha = 0.2f
-
-    /** tint 与壁纸按 [NavWallpaperAlpha] 混合后的等效底色，用于自绘渐变兜底。 */
-    val NavTintGradient = Brush.verticalGradient(
-        0.000f to Color(0xFF3FA9A6A4),
-        1.000f to Color(0xFF332B2726),
-    )
 
     val NavWidth = 281.dp
 
-    /** Width of the sidebar when collapsed to an icon rail. */
+    /** 侧栏收起为图标轨道时的宽度。 */
     val NavRailWidth = 48.dp
     val TitleHeight = 33.dp
     val ToolsHeight = 40.dp
@@ -85,39 +96,34 @@ object Metro {
     val ToolBarHeight = 40.dp
     val BottomHeight = 40.dp
 
-    /** Command bar icon button width; the button itself is full bar height. */
+    /** 命令栏图标按钮宽度；按钮本身占满栏高。 */
     val CommandButtonWidth = 56.dp
 
-    /** Horizontal gap between command bar buttons (reference pitch is 56 + 12 = 68dp). */
+    /** 命令栏按钮之间的水平间距（参考图节距 56 + 12 = 68dp）。 */
     val CommandButtonGap = 6.dp
 
     val TileWidth = 106.dp
     val TileHeight = 68.dp
     val TileGap = 36.dp
     val GridLeft = 24.dp
-    val GridTop = 0.dp
 
-    // ---- start screen ------------------------------------------------------
+    // ---- 图块单元格
 
     val LabelGap = 8.dp
     val LabelTail = 8.dp
 
-    /** One line of the tile caption. */
+    /** 图块标题的一行高度。 */
     val LabelLineHeight = 14.dp
 
-    /** Vertical pitch of a tile cell: thumbnail + gap + up-to-two caption lines + tail. */
+    /** 图块单元格的纵向节距：缩略图 + 间距 + 至多两行标题 + 尾部留白。 */
     val CellHeight = TileHeight + LabelGap + LabelLineHeight * 2 + LabelTail
 
-    /** Horizontal pitch of a tile cell: thumbnail + column gap. */
-    val CellWidth = TileWidth + TileGap
-
     /**
-     * System font stack.
+     * 系统字体栈。
      *
-     * `FontFamily.SansSerif` on CanvasKit can fall back to downloading Noto glyphs
-     * from Google Fonts, which fails offline and renders CJK text as tofu boxes.
-     * CanvasKit resolves `sans-serif` through the browser, so asking for the generic
-     * family keeps CJK glyphs coming from the platform instead of a remote font.
+     * CanvasKit 上的 `FontFamily.SansSerif` 可能会去 Google Fonts 下载 Noto 字形，
+     * 离线时失败，中文会变成豆腐块。CanvasKit 的 `sans-serif` 由浏览器解析，
+     * 因此请求通用字族能让中文字形来自系统而不是远程字体。
      */
     private val sans = FontFamily.SansSerif
 
@@ -135,7 +141,7 @@ object Metro {
     )
     val BarText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
 
-    // ---- start screen ------------------------------------------------------
+    // ---- 开始屏幕
 
     val StartGroupTitle = TextStyle(
         fontFamily = sans,
@@ -155,6 +161,6 @@ object Metro {
         color = Color(0xFFFFFFFF),
     )
 
-    /** Glyphs sit on a coloured tile, so they are plain white/very light. */
+    /** 图标位于彩色图块上，因此使用纯白或极浅色。 */
     val StartGlyphTint = Color(0xFFFFFFFF)
 }

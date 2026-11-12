@@ -1,7 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,10 @@ import androidx.compose.ui.window.PopupProperties
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
+import org.tetraploid.lumimultiplatform.ui.design.pressable
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.restingBackground
+import org.tetraploid.lumimultiplatform.ui.design.tappable
 
 /**
  * 1dp 分隔线。Metro 只用线，不用投影和边框。
@@ -67,7 +70,7 @@ fun LumiListItem(
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
     val dimens = LocalLumiDimens.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     val background = when {
         selected -> colors.accentSubtle
@@ -83,14 +86,7 @@ fun LumiListItem(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .background(background)
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .pointerHoverIcon(PointerIcon.Hand),
+            .tappable(interaction, background, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -141,20 +137,14 @@ fun LumiToggleSwitch(
 ) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = 40.dp)
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Switch,
-                onClick = { onCheckedChange(!checked) },
-            )
-            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
-            .background(if (interaction.hovered) colors.hover else Color.Transparent),
+            .background(if (interaction.hovered) colors.hover else Color.Transparent)
+            .pressable(interaction, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -206,25 +196,14 @@ fun LumiFlyoutItem(
 ) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
+    val background = if (selected) colors.accentSubtle else interaction.restingBackground()
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
-            .background(
-                when {
-                    selected -> colors.accentSubtle
-                    else -> interaction.restingBackground()
-                },
-            )
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .pointerHoverIcon(PointerIcon.Hand)
+            .tappable(interaction, background, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -288,18 +267,13 @@ fun <T> LumiSegmented(
     Row(modifier = modifier.background(colors.layerAlt)) {
         options.forEach { option ->
             val isSelected = option == selected
+            val interaction = rememberInteractionState()
+            val background = if (isSelected) colors.accent else Color.Transparent
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(32.dp)
-                    .background(if (isSelected) colors.accent else Color.Transparent)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(option) },
-                    )
-                    .pointerHoverIcon(PointerIcon.Hand),
+                    .tappable(interaction, background, role = Role.RadioButton) { onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
@@ -325,20 +299,13 @@ fun LumiGroupHeader(
 ) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(32.dp)
-            .background(interaction.restingBackground())
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
-                role = Role.Button,
-                onClick = onToggle,
-            )
-            .pointerHoverIcon(PointerIcon.Hand)
+            .tappable(interaction, interaction.restingBackground(), role = Role.Button, onClick = onToggle)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

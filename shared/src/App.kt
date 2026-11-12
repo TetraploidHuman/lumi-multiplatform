@@ -17,39 +17,38 @@ import org.tetraploid.lumimultiplatform.ui.metro.MetroStartScreen
 import org.tetraploid.lumimultiplatform.ui.metro.MetroWallpaper
 import org.tetraploid.lumimultiplatform.ui.metro.MetroversalScreen
 
-/** Top level destinations. */
-private enum class Screen { Start, Files }
+/** 顶层页面。 */
+private sealed interface Screen {
+    /** 开始屏幕。 */
+    data object Start : Screen
+
+    /** 文件浏览器，[navLabel] 是进入时要定位的侧栏条目。 */
+    data class Files(val navLabel: String? = null) : Screen
+}
 
 /**
- * App entry point.
+ * 应用入口。
  *
- * Starts on the Metro Start screen; tapping the file browser tile transitions to
- * the Metroversal file browser.
+ * 从 Metro 开始屏幕启动；点击文件资源管理器图块后淡入 Metroversal 文件浏览器。
  */
 @Composable
 fun App() {
-    var screen by remember { mutableStateOf(Screen.Start) }
-    var filesNav by remember { mutableStateOf<String?>(null) }
+    var screen by remember { mutableStateOf<Screen>(Screen.Start) }
 
     AnimatedContent(
         targetState = screen,
-        transitionSpec = {
-            fadeIn(tween(280)).togetherWith(fadeOut(tween(180)))
-        },
+        transitionSpec = { fadeIn(tween(280)).togetherWith(fadeOut(tween(180))) },
         label = "screen",
     ) { current ->
         when (current) {
             Screen.Start -> MetroStartScreen(
                 wallpaper = MetroWallpaper.default,
-                onOpenFiles = { nav ->
-                    filesNav = nav
-                    screen = Screen.Files
-                },
+                onOpenFiles = { navLabel -> screen = Screen.Files(navLabel) },
             )
 
-            Screen.Files -> MetroversalScreen(
+            is Screen.Files -> MetroversalScreen(
                 wallpaper = MetroWallpaper.default,
-                initialNav = filesNav,
+                initialNav = current.navLabel,
                 onExitToStart = { screen = Screen.Start },
             )
         }

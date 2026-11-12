@@ -38,18 +38,14 @@ fun OutputPanel(
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
 
+    // 角标只对「问题」和「字节码」有意义；问题通道有错误时用强调色。
     val items = LumiOutputChannel.entries.map { channel ->
         LumiPivotItem(
             key = channel.name,
             title = channel.title,
-            badge = when (channel) {
-                LumiOutputChannel.Problems -> state.problems.size.takeIf { it > 0 }?.toString()
-                LumiOutputChannel.Bytecode -> state.bytecode.size.takeIf { it > 0 }?.toString()
-                else -> null
-            },
-            accentBadge = channel == LumiOutputChannel.Problems && state.problems.any {
-                it.level == LumiLogLevel.Error
-            },
+            badge = channel.countIn(state).takeIf { it > 0 }?.toString(),
+            accentBadge = channel == LumiOutputChannel.Problems &&
+                state.problems.any { it.level == LumiLogLevel.Error },
         )
     }
 
@@ -85,48 +81,65 @@ fun OutputPanel(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            when (state.outputChannel) {
-                LumiOutputChannel.Output -> state.output.forEach { LogRow(it) }
-                LumiOutputChannel.Problems -> state.problems.forEach { ProblemRow(it) }
-                LumiOutputChannel.Bytecode -> state.bytecode.forEach { line ->
-                    BasicText(
-                        text = line,
-                        style = typography.monoSmall.copy(color = colors.syntax.plain),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                LumiOutputChannel.VmLog -> state.vmLog.forEach { LogRow(it) }
-            }
-            if (state.isOutputEmpty()) {
+            val count = state.outputChannel.countIn(state)
+            if (count == 0) {
                 BasicText(
                     text = "暂无内容。编译或运行后可在此查看结果。",
                     style = typography.body.copy(color = colors.textTertiary),
                 )
+            } else {
+                when (state.outputChannel) {
+                    LumiOutputChannel.Output -> state.output.forEach { LogRow(it) }
+                    LumiOutputChannel.Problems -> state.problems.forEach { ProblemRow(it) }
+                    LumiOutputChannel.VmLog -> state.vmLog.forEach { LogRow(it) }
+                    LumiOutputChannel.Bytecode -> state.bytecode.forEach { line ->
+                        BasicText(
+                            text = line,
+                            style = typography.monoSmall.copy(color = colors.syntax.plain),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
 }
 
-private fun LumiEditorState.isOutputEmpty(): Boolean = when (outputChannel) {
-    LumiOutputChannel.Output -> output.isEmpty()
-    LumiOutputChannel.Problems -> problems.isEmpty()
-    LumiOutputChannel.Bytecode -> bytecode.isEmpty()
-    LumiOutputChannel.VmLog -> vmLog.isEmpty()
+/** 该通道当前的条目数，0 表示空。 */
+private fun LumiOutputChannel.countIn(state: LumiEditorState): Int = when (this) {
+    LumiOutputChannel.Output -> state.output.size
+    LumiOutputChannel.Problems -> state.problems.size
+    LumiOutputChannel.Bytecode -> state.bytecode.size
+    LumiOutputChannel.VmLog -> state.vmLog.size
+}
+
+/** 级别的符号前缀与颜色。 */
+@Composable
+private fun LumiLogLevel.marker(): Pair<String, Color> {
+    val colors = LocalLumiColors.current
+    return when (this) {
+        LumiLogLevel.Info -> "·" to colors.textSecondary
+        LumiLogLevel.Success -> "✓" to colors.success
+        LumiLogLevel.Warning -> "!" to colors.warning
+        LumiLogLevel.Error -> "×" to colors.error
+    }
+}
+
+/** 诊断级别对应的颜色：错误与警告用语义色，其余用次要文字色。 */
+@Composable
+private fun LumiLogLevel.diagnosticTint(): Color = when (this) {
+    LumiLogLevel.Error -> LocalLumiColors.current.error
+    LumiLogLevel.Warning -> LocalLumiColors.current.warning
+    else -> LocalLumiColors.current.textSecondary
 }
 
 @Composable
 private fun LogRow(line: LumiLogLine) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val (symbol, color) = when (line.level) {
-        LumiLogLevel.Info -> "·" to colors.textSecondary
-        LumiLogLevel.Success -> "✓" to colors.success
-        LumiLogLevel.Warning -> "!" to colors.warning
-        LumiLogLevel.Error -> "×" to colors.error
-    }
+    val (symbol, color) = line.level.marker()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -146,16 +159,10 @@ private fun LogRow(line: LumiLogLine) {
 private fun ProblemRow(diagnostic: LumiDiagnostic) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val color = when (diagnostic.level) {
-        LumiLogLevel.Error -> colors.error
-        LumiLogLevel.Warning -> colors.warning
-        else -> colors.textSecondary
-    }
-    val location = buildString {
-        diagnostic.file?.let { append(it) }
-        diagnostic.line?.let { if (isNotEmpty()) append(':') ; append(it) }
-        diagnostic.column?.let { if (isNotEmpty()) append(':') ; append(it) }
-    }
+    val color = diagnostic.level.diagnosticTint()
+    // 位置串只在真正有字段时才出现，因此逐段拼接而不是硬性拼 `:null`。
+    val location = listOfNotNull(diagnostic.file, diagnostic.line, diagnostic.column)
+        .joinToString(":")
 
     Row(
         modifier = Modifier.fillMaxWidth(),

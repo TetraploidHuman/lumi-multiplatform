@@ -1,10 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,8 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -30,38 +23,10 @@ import androidx.compose.foundation.text.BasicText
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
+import org.tetraploid.lumimultiplatform.ui.design.tappable
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.restingBackground
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcon
-
-/**
- * Metro 的交互反馈只有“底色变化”，没有涟漪和圆角。
- * 这里集中提供 hover/pressed 状态，供按钮、列表项、标签页复用。
- */
-@Composable
-fun rememberLumiInteraction(): LumiInteractionState {
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val pressed by source.collectIsPressedAsState()
-    return remember(source, hovered, pressed) { LumiInteractionState(source, hovered, pressed) }
-}
-
-class LumiInteractionState(
-    val source: MutableInteractionSource,
-    val hovered: Boolean,
-    val pressed: Boolean,
-)
-
-/**
- * 计算交互底色：按下 > 悬停 > 无。
- */
-@Composable
-fun LumiInteractionState.restingBackground(
-    hoverColor: Color = LocalLumiColors.current.hover,
-    pressedColor: Color = LocalLumiColors.current.pressed,
-): Color = when {
-    pressed -> pressedColor
-    hovered -> hoverColor
-    else -> Color.Transparent
-}
 
 /**
  * 文字按钮：默认透明底，悬停出现底色，用于命令栏与对话框。
@@ -79,7 +44,7 @@ fun LumiTextButton(
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
     val dimens = LocalLumiDimens.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     val contentColor = when {
         !enabled -> colors.textTertiary
@@ -96,15 +61,7 @@ fun LumiTextButton(
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = dimens.touchTarget.dp)
-            .background(background, RoundedCornerShape(0.dp))
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+            .tappable(interaction, background, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -135,7 +92,7 @@ fun LumiIconButton(
     size: Dp = 40.dp,
 ) {
     val colors = LocalLumiColors.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     val iconTint = when {
         !enabled -> colors.textTertiary
@@ -146,15 +103,13 @@ fun LumiIconButton(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = size, minHeight = size)
-            .background(if (enabled) interaction.restingBackground() else Color.Transparent)
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
+            .tappable(
+                interaction,
+                background = if (enabled) interaction.restingBackground() else Color.Transparent,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         LumiIcon(icon = icon, contentDescription = contentDescription, tint = iconTint)
@@ -174,7 +129,7 @@ fun LumiAccentButton(
 ) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     val background = when {
         !enabled -> colors.layerAlt
@@ -186,15 +141,7 @@ fun LumiAccentButton(
     Row(
         modifier = modifier
             .height(40.dp)
-            .background(background, RoundedCornerShape(0.dp))
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+            .tappable(interaction, background, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -218,24 +165,16 @@ fun LumiToggleIconButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLumiColors.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
-            .background(
-                when {
-                    checked -> colors.accentSubtle
-                    else -> interaction.restingBackground()
-                },
-            )
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
+            .tappable(
+                interaction,
+                background = if (checked) colors.accentSubtle else interaction.restingBackground(),
                 role = Role.Checkbox,
-                onClick = { onCheckedChange(!checked) },
-            )
-            .pointerHoverIcon(PointerIcon.Hand),
+            ) { onCheckedChange(!checked) },
         contentAlignment = Alignment.Center,
     ) {
         LumiIcon(

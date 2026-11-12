@@ -1,7 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
+import org.tetraploid.lumimultiplatform.ui.design.tappable
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.restingBackground
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcon
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcons
 
@@ -115,16 +117,15 @@ fun LumiCommandBar(
 private fun CommandBarAction(command: LumiCommand) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     Column(
         modifier = Modifier
             .width(64.dp)
             .fillMaxHeight()
-            .background(interaction.restingBackground())
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
+            .tappable(
+                interaction,
+                interaction.restingBackground(),
                 enabled = command.enabled,
                 role = Role.Button,
                 onClickLabel = command.label,
@@ -158,21 +159,18 @@ private fun CommandBarAction(command: LumiCommand) {
 private fun CommandBarPrimary(command: LumiCommand) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     Row(
         modifier = Modifier
             .height(36.dp)
-            .background(
-                when {
+            .tappable(
+                interaction,
+                background = when {
                     !command.enabled -> colors.layerAlt
                     interaction.pressed -> colors.accentPressed
                     else -> colors.accent
                 },
-            )
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
                 enabled = command.enabled,
                 role = Role.Button,
                 onClickLabel = command.label,
@@ -217,7 +215,7 @@ fun LumiBreadcrumb(
                 )
             }
             val isLast = index == segments.lastIndex
-            val interaction = rememberLumiInteraction()
+            val interaction = rememberInteractionState()
             BasicText(
                 text = segment,
                 style = typography.body.copy(
@@ -226,14 +224,12 @@ fun LumiBreadcrumb(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .background(interaction.restingBackground())
-                    .clickable(
-                        interactionSource = interaction.source,
-                        indication = null,
+                    .tappable(
+                        interaction,
+                        background = interaction.restingBackground(),
                         enabled = onSegmentClick != null && !isLast,
                         role = Role.Button,
-                        onClick = { onSegmentClick?.invoke(index) },
-                    )
+                    ) { onSegmentClick?.invoke(index) }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }

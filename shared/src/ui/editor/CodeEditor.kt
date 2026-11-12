@@ -49,18 +49,10 @@ fun CodeEditor(
     val lines = remember(source) { source.split('\n') }
     val highlighted = remember(source, colors) {
         val spans = rules.tokenize(source)
-        val perLine = mutableListOf<Int>()
-        var running = 0
-        lines.forEach { line ->
-            perLine += running
-            running += line.length + 1
-        }
+        // 每行在整篇文档里的起始偏移：前缀和一次算完。
+        val lineStarts = lines.runningFold(0) { offset, line -> offset + line.length + 1 }
         lines.mapIndexed { index, line ->
-            val start = perLine[index]
-            val end = start + line.length
-            val lineSpans = spans.filter { it.start < end && it.end > start }
-                .map { it.copy(start = (it.start - start).coerceAtLeast(0), end = (it.end - start).coerceAtMost(line.length)) }
-            buildHighlightedText(line, lineSpans, colors)
+            buildHighlightedText(line, spans.clippedTo(lineStarts[index], line.length), colors)
         }
     }
 
@@ -127,6 +119,20 @@ fun CodeEditor(
             }
         }
     }
+}
+
+/**
+ * 取出与 [start] 起、长 [length] 的这一行相交的区间，并把偏移换算成行内偏移。
+ */
+private fun List<LumiTokenSpan>.clippedTo(start: Int, length: Int): List<LumiTokenSpan> {
+    val end = start + length
+    return filter { it.start < end && it.end > start }
+        .map {
+            it.copy(
+                start = (it.start - start).coerceAtLeast(0),
+                end = (it.end - start).coerceAtMost(length),
+            )
+        }
 }
 
 /**

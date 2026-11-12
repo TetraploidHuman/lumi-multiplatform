@@ -1,50 +1,40 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.painterResource
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 
 /**
- * Start screen tiles, laid out with plain Row/Column composition.
+ * 开始屏幕图块，用朴素的 Row/Column 组合布局。
  *
- * Tiles are squares (or rectangles built from whole squares), so the whole screen is
- * expressed as nested rows and columns of unit-sized cells. A feature tile simply
- * spans several units; nothing is positioned with coordinates.
- */
-/**
- * Start screen tile.
+ * 图块都是正方形（或由整数个正方形拼成的矩形），所以整个屏幕就是
+ * 单位单元格的嵌套行列；需要强调的图块只是跨若干单位，没有任何坐标定位。
  *
- * [cols]/[rows] are grid units and [gap] is the gutter used by the surrounding grid.
- * The size must be computed from the *same* gap the layout spaces tiles with, or the
- * tile ends up wider than its cell and the parent squeezes it — which is what made
- * tiles look squashed when the board was scaled down.
+ * [cols]/[rows] 是网格单位数，[gap] 是外层网格使用的间距。
+ * 尺寸必须用与布局**同一个** gap 计算，否则图块会比单元格宽而被父级压缩——
+ * 板面缩小时图块看起来被压扁就是这个原因。
  *
- * Tiles are squares or horizontal rectangles spanning whole squares, so [cols] is at
- * least [rows]; a taller-than-wide tile is never part of the Metro vocabulary and
- * would show up as a stray vertical strip.
+ * 图块是正方形或横跨整数个正方形的横向矩形，因此 [cols] 至少为 [rows]；
+ * 竖长图块从不属于 Metro 的语汇，只会显示成一条多余的竖条。
  */
 @Composable
 fun MetroStartCell(
@@ -57,7 +47,7 @@ fun MetroStartCell(
 ) {
     require(cols >= rows) { "Tile \"${tile.label}\" must not be taller than wide ($cols x $rows)" }
 
-    val hover = rememberHoverState()
+    val interaction = rememberInteractionState()
     Box(
         modifier = Modifier
             .size(
@@ -65,7 +55,7 @@ fun MetroStartCell(
                 height = unit * rows + gap * (rows - 1),
             )
             .background(tile.accent)
-            .metroClickable(hover, onClick = onClick)
+            .metroClickable(interaction, onClick = onClick)
             .clipToBounds(),
     ) {
         when {
@@ -83,7 +73,7 @@ fun MetroStartCell(
             )
         }
 
-        if (hover.isHovered) {
+        if (interaction.hovered) {
             Box(Modifier.fillMaxSize().background(Metro.TileHover))
         }
     }

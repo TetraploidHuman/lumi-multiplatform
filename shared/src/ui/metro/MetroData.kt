@@ -3,10 +3,10 @@ package org.tetraploid.lumimultiplatform.ui.metro
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * A filesystem entry shown in the Metroversal grid.
+ * Metroversal 网格里显示的一个文件系统条目。
  *
- * [kind] decides how the tile is drawn. Files with a photographic preview carry
- * a [thumbnail] drawable name, everything else renders a type icon.
+ * [kind] 决定图块的绘制方式；带照片预览的文件携带 [thumbnail] 资源名，
+ * 其余渲染类型图标。
  */
 enum class MetroFileKind {
     Folder,
@@ -24,21 +24,20 @@ data class MetroTile(
     val name: String,
     val kind: MetroFileKind = MetroFileKind.Text,
     val thumbnail: String? = null,
-    /** Shown in the list view and the info line. */
+    /** 列表视图与信息行里显示。 */
     val detail: String = "",
+    /** 文件夹的子项；文件恒为空，因此整棵树不可变。 */
+    val children: List<MetroTile> = emptyList(),
 ) {
     val isFolder: Boolean get() = kind == MetroFileKind.Folder
 
-    var children: List<MetroTile> = emptyList()
-        internal set
-
     companion object {
         fun folder(name: String, children: List<MetroTile> = emptyList()) =
-            MetroTile(name, MetroFileKind.Folder).apply { this.children = children }
+            MetroTile(name, MetroFileKind.Folder, children = children)
     }
 }
 
-/** One navigable location: the breadcrumb trail plus the entries it contains. */
+/** 一个可导航位置：面包屑路径 + 它包含的条目。 */
 data class MetroLocation(
     val crumbs: List<String>,
     val entries: List<MetroTile>,
@@ -46,23 +45,13 @@ data class MetroLocation(
 
 object MetroData {
 
-    val navItems: List<Pair<String, ImageVector>> = listOf(
-        "Quick access" to MetroIcons.Lightning,
-        "OneDrive" to MetroIcons.Cloud,
-        "This PC" to MetroIcons.Monitor,
-        "Local Disk (C:)" to MetroIcons.DriveStack,
-        "Storage Disk (D:)" to MetroIcons.DriveFlat,
-        "DVD Drive (E:)" to MetroIcons.DriveDisc,
-        "Network" to MetroIcons.Network,
-    )
-
     const val selectedNav = 2
 
     val bottomActions = listOf("Home", "Share", "View", "Picture")
     const val selectedBottom = 3
 
-    // ---------------------------------------------------------------- images
-    // The reference screenshot's picture library keeps its photo previews.
+    // ---------------------------------------------------------------- 图片
+    // 参考图里的图片库保留了照片预览。
 
     private fun img(name: String, thumb: Int) =
         MetroTile(
@@ -82,7 +71,7 @@ object MetroData {
         img("waiting", 19),
     )
 
-    // ---------------------------------------------------------------- source
+    // ---------------------------------------------------------------- 源码
 
     private fun code(name: String) = MetroTile(name, MetroFileKind.Code, detail = "Lumi source")
     private fun text(name: String) = MetroTile(name, MetroFileKind.Text, detail = "Text document")
@@ -159,7 +148,7 @@ object MetroData {
         listOf(lumiRepo, compilerRepo, editorRepo, text("index.md")),
     )
 
-    // ---------------------------------------------------------------- documents
+    // ---------------------------------------------------------------- 文档
 
     private val documents = MetroTile.folder(
         "Documents",
@@ -187,7 +176,7 @@ object MetroData {
         ),
     )
 
-    // ---------------------------------------------------------------- downloads
+    // ---------------------------------------------------------------- 下载
 
     private val downloads = MetroTile.folder(
         "Downloads",
@@ -208,7 +197,7 @@ object MetroData {
         ),
     )
 
-    // ---------------------------------------------------------------- music
+    // ---------------------------------------------------------------- 音乐
 
     private val music = MetroTile.folder(
         "Music",
@@ -233,7 +222,7 @@ object MetroData {
         ),
     )
 
-    // ---------------------------------------------------------------- videos
+    // ---------------------------------------------------------------- 视频
 
     private val videos = MetroTile.folder(
         "Videos",
@@ -251,7 +240,7 @@ object MetroData {
         ),
     )
 
-    // ---------------------------------------------------------------- pictures tree
+    // ---------------------------------------------------------------- 图片目录树
 
     private val backgrounds = MetroTile.folder(
         "Backgrounds",
@@ -278,7 +267,7 @@ object MetroData {
         ),
     )
 
-    // ---------------------------------------------------------------- drives
+    // ---------------------------------------------------------------- 驱动器
 
     private val usersLgvp2 = MetroTile.folder(
         "LGVP2",
@@ -345,7 +334,7 @@ object MetroData {
         listOf(MetroTile.folder("VIDEO_TS", listOf(MetroTile("VTS_01_1.VOB", MetroFileKind.Video, detail = "VOB 1.0 GB")))),
     )
 
-    // ---------------------------------------------------------------- others
+    // ---------------------------------------------------------------- 其他
 
     private val quickAccess = MetroTile.folder(
         "Quick access",
@@ -371,17 +360,30 @@ object MetroData {
 
     private val thisPc = MetroTile.folder("This PC", listOf(cDrive, dDrive, eDrive))
 
-    private val roots: Map<String, List<MetroTile>> = mapOf(
-        "Quick access" to quickAccess.children,
-        "OneDrive" to oneDrive.children,
-        "This PC" to thisPc.children,
-        "Local Disk (C:)" to cDrive.children,
-        "Storage Disk (D:)" to dDrive.children,
-        "DVD Drive (E:)" to eDrive.children,
-        "Network" to network.children,
+    /**
+     * 侧栏条目：一个根目录加它的图标。
+     *
+     * 显示名直接取自根目录，因此名称只写一次；根目录表也由这份列表派生，
+     * 两者不会漂移。侧栏顺序即此列表顺序，[selectedNav] 是打开时的选中项。
+     */
+    data class MetroNavItem(val root: MetroTile, val icon: ImageVector) {
+        val label: String get() = root.name
+    }
+
+    val navItems: List<MetroNavItem> = listOf(
+        MetroNavItem(quickAccess, MetroIcons.Lightning),
+        MetroNavItem(oneDrive, MetroIcons.Cloud),
+        MetroNavItem(thisPc, MetroIcons.Monitor),
+        MetroNavItem(cDrive, MetroIcons.DriveStack),
+        MetroNavItem(dDrive, MetroIcons.DriveFlat),
+        MetroNavItem(eDrive, MetroIcons.DriveDisc),
+        MetroNavItem(network, MetroIcons.Network),
     )
 
-    /** The location the reproduction opens on, mirroring the reference screenshot. */
+    /** 侧栏名称到根目录的映射，供面包屑回溯使用。 */
+    private val roots: Map<String, List<MetroTile>> = navItems.associate { it.label to it.root.children }
+
+    /** 复刻界面打开时所在的位置，对应参考截图。 */
     val initialLocation: MetroLocation =
         MetroLocation(listOf("This PC", "Pictures", "Metroversal"), pictures)
 
@@ -391,20 +393,20 @@ object MetroData {
     fun childLocation(parent: MetroLocation, tile: MetroTile): MetroLocation =
         MetroLocation(parent.crumbs + tile.name, tile.children)
 
-    /** Resolve a breadcrumb click back to that ancestor's entries. */
+    /** 把面包屑点击解析回那一层祖先的条目。 */
     fun crumbLocation(current: MetroLocation, index: Int): MetroLocation {
         val crumbs = current.crumbs.subList(0, index + 1)
         return MetroLocation(crumbs, entriesFor(crumbs))
     }
 
+    /** 沿面包屑逐层下钻；任何一层缺失都返回空列表。 */
     private fun entriesFor(crumbs: List<String>): List<MetroTile> {
-        if (crumbs.isEmpty()) return emptyList()
-        if (crumbs.size == 1) return roots[crumbs.first()].orEmpty()
-        var entries = roots[crumbs.first()].orEmpty()
-        for (name in crumbs.drop(1)) {
-            val next = entries.firstOrNull { it.name == name && it.isFolder } ?: return emptyList()
-            entries = next.children
+        val root = crumbs.firstOrNull()?.let { roots[it] } ?: return emptyList()
+        return crumbs.drop(1).fold(root) { entries, name ->
+            entries.firstOrNull { it.name == name && it.isFolder }?.children ?: return emptyList()
         }
-        return entries
     }
+
+    /** 按名称查找侧栏下标，找不到时返回 -1。 */
+    fun navIndexOf(label: String): Int = navItems.indexOfFirst { it.label == label }
 }

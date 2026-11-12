@@ -23,7 +23,7 @@ import org.tetraploid.lumimultiplatform.resources.thumb_17
 import org.tetraploid.lumimultiplatform.resources.thumb_18
 import org.tetraploid.lumimultiplatform.resources.thumb_19
 
-/** Thumbnail drawables, keyed by the name stored in MetroTile.thumbnail. */
+/** 缩略图资源，以存进 MetroTile.thumbnail 的名字为键。 */
 val metroThumbnails: Map<String, DrawableResource> = mapOf(
     "thumb_00" to Res.drawable.thumb_00,
     "thumb_01" to Res.drawable.thumb_01,

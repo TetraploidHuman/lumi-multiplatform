@@ -3,20 +3,17 @@ package org.tetraploid.lumimultiplatform.ui.metro
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import org.tetraploid.lumimultiplatform.resources.Res
 import org.tetraploid.lumimultiplatform.resources.wallpaper_aurora
 import org.tetraploid.lumimultiplatform.resources.wallpaper_canyon
@@ -42,6 +39,12 @@ enum class MetroWallpaper(val label: String, val resource: DrawableResource) {
     }
 }
 
+/** 切换顺序里的下一张壁纸，循环取用。 */
+fun MetroWallpaper.next(): MetroWallpaper {
+    val all = MetroWallpaper.entries
+    return all[(all.indexOf(this) + 1) % all.size]
+}
+
 /** 全屏壁纸（真实图片，按 cover 方式铺满）。 */
 @Composable
 fun MetroWallpaperBackground(wallpaper: MetroWallpaper, modifier: Modifier = Modifier) {
@@ -62,35 +65,13 @@ fun DrawScope.drawWallpaperImage(
     alpha: Float = 1f,
     blurDownscale: Int = 1,
 ) {
-    if (blurDownscale <= 1) {
-        drawImage(
-            image = image,
-            srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
-            srcSize = androidx.compose.ui.unit.IntSize(image.width, image.height),
-            dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-            alpha = alpha,
-            filterQuality = FilterQuality.Low,
-        )
-        return
-    }
-    // 先画到低分辨率位图再放大 = 廉价模糊
-    val lowW = (size.width / blurDownscale).toInt().coerceAtLeast(2)
-    val lowH = (size.height / blurDownscale).toInt().coerceAtLeast(2)
-    val low = ImageBitmap(lowW, lowH)
-    MetroBlur.blitImage(low, image)
     drawImage(
-        image = low,
-        srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
-        srcSize = androidx.compose.ui.unit.IntSize(lowW, lowH),
-        dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
-        dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+        image = if (blurDownscale > 1) MetroBlur.downsample(image, blurDownscale) else image,
+        srcOffset = IntOffset.Zero,
+        srcSize = IntSize(image.width, image.height),
+        dstOffset = IntOffset.Zero,
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
         alpha = alpha,
         filterQuality = FilterQuality.Low,
     )
 }
-
-/** 亚克力 tint 色带：参考图实测壁纸透过率 0.2。 */
-val MetroAcrylicTintTop = Color(0xFF201F1E)
-val MetroAcrylicTintBottom = Color(0xFF2B2726)
-const val MetroAcrylicWallpaperAlpha = 0.2f

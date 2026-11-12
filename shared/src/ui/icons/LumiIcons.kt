@@ -1,38 +1,17 @@
-﻿package org.tetraploid.lumimultiplatform.ui.icons
+package org.tetraploid.lumimultiplatform.ui.icons
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.dp
 
 /**
- * 鑷粯鐨?1.5px 绾垮浘鏍囷紝椋庢牸瀵归綈 Segoe MDL2 鐨勫嚑浣曡瑷€銆?
- * 浣跨敤鎻忚竟鑰岄潪瀛椾綋鍥炬爣锛岄伩鍏嶅瓧浣撴巿鏉冧笌骞冲彴缂哄瓧闂銆?
+ * 自绘的 1.5px 线形图标，风格对齐 Segoe MDL2 的几何语言。
+ * 使用矢量描述而非字体图标，避免字体授权与平台缺字问题。
  */
 object LumiIcons {
-    private const val Viewport = 24f
     private const val Stroke = 1.5f
 
     private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(
-            name = name,
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = Viewport,
-            viewportHeight = Viewport,
-        ).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = Stroke,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = block,
-            )
-        }.build()
+        IconBuilder.line(name, Stroke, block)
 
     val Menu: ImageVector = icon("Menu") {
         moveTo(4f, 7f); horizontalLineTo(20f)

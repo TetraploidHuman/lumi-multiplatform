@@ -22,30 +22,26 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * WinRT-style reflowing tile grid.
+ * WinRT 风格的重排图块网格。
  *
- * A plain `chunked(columns)` layout jumps when the column count changes, which
- * reads as a hard cut. Windows keeps every tile on screen and slides it to its new
- * cell, so the eye can follow each thumbnail through the reflow.
+ * 简单的 `chunked(columns)` 布局在列数变化时会硬切，观感生硬。
+ * Windows 会把每个图块留在屏幕上滑到新单元格，眼睛因此能跟上重排过程。
  *
- * Lazy grid slot animations are not available in Compose Multiplatform, and lazy
- * recycling fights a position animation, so this is a plain [Layout]: a folder
- * never holds more than a few dozen tiles, so laying all of them out is cheap and
- * every cell keeps a stable identity.
+ * Compose Multiplatform 没有可用的惰性网格槽位动画，惰性回收又会和位移动画
+ * 打架，因此这里用普通 [Layout]：一个文件夹至多几十个图块，全部布局成本很低，
+ * 每个单元格还能保持稳定标识。
  *
- * Two geometry snapshots are kept:
- * - `prevColumns` / `prevSlots`: where the tiles sat **before** the current reflow;
- * - `columns` / `slotsOf(tiles)`: where they must end up.
+ * 保留两份几何快照：
+ * - `prevColumns` / `prevSlots`：当前重排**之前**图块所在的位置；
+ * - `columns` / `slotsOf(tiles)`：它们最终要到达的位置。
  *
- * Tiles are laid out immediately at their **destination** slot, and a single shared
- * animation drives a transient offset from the previous slot back to zero. The
- * previous snapshot is only replaced once that animation finished — promoting it
- * earlier would make the offset collapse to zero on the first frame, which is
- * exactly the bug that made an earlier attempt look like a hard cut.
+ * 图块直接按**目标**槽位布局，再由一个共享动画把「上一槽位到零」的临时偏移
+ * 驱动回零。上一份快照只在动画结束后才更新——提前替换会让偏移在第一帧就归零，
+ * 这正是早先那版看起来像硬切的原因。
  *
- * @param columns column count resolved from the available width
- * @param leading left inset before the first column
- * @param gap horizontal gap between cells; the cell itself is [Metro.TileWidth] wide
+ * @param columns 由可用宽度算出的列数
+ * @param leading 第一列之前的左侧留白
+ * @param gap 单元格之间的水平间距；单元格本身宽 [Metro.TileWidth]
  */
 @Composable
 fun MetroReflowGrid(
@@ -63,16 +59,16 @@ fun MetroReflowGrid(
     val leadingPx = with(density) { leading.toPx() }
 
     val safeColumns = columns.coerceAtLeast(1)
-    // Memoised so the map is not rebuilt on every recomposition.
+    // 记忆化，避免每次重组都重建映射。
     val slots = remember(tiles) { slotsOf(tiles) }
 
     var prevColumns by remember { mutableStateOf(safeColumns) }
     var prevSlots by remember { mutableStateOf(slots) }
 
-    // The animatable is created at 0 the very moment the geometry changes, so the
-    // FIRST frame already carries the offset. Starting the sweep from a
-    // LaunchedEffect instead would leave one frame where progress is still 1f and
-    // the tiles flash at their destination before sliding back.
+    // 几何一变就以 0 创建动画对象，因此第一帧就带着偏移。
+    // 若改从 LaunchedEffect 启动，会有一帧进度仍是 1f，
+    // 图块就会先闪到目标位置再滑回来。
+
     val progress = remember(safeColumns, slots) {
         val alreadyThere = prevColumns == safeColumns && prevSlots == slots
         Animatable(if (alreadyThere) 1f else 0f)
@@ -83,12 +79,12 @@ fun MetroReflowGrid(
 
         progress.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
 
-        // Promote only after the sweep so the offset stays non-zero throughout.
+        // 只在滑动结束后才更新快照，偏移因此全程非零。
         prevColumns = safeColumns
         prevSlots = slots
     }
 
-    // Per-tile start offsets, computed once per reflow instead of every frame.
+    // 每个图块的起始偏移，每次重排只算一次，而不是每帧都算。
     val offsets = remember(slots, prevSlots, prevColumns, safeColumns, cellWidthPx, cellHeightPx, gapPx) {
         slots.entries.associate { (name, toIndex) ->
             val fromIndex = prevSlots[name] ?: toIndex
@@ -105,10 +101,10 @@ fun MetroReflowGrid(
                 tiles.forEach { tile ->
                     val (dx, dy) = offsets[tile.name] ?: (0f to 0f)
                     Box(
-                        // Reading the animation inside graphicsLayer keeps the sweep in
-                        // the draw phase: no recomposition and no re-layout per frame.
-                        // Only the layer transform is updated, so a large grid costs one
-                        // offset calculation per tile per frame.
+                        // 在 graphicsLayer 里读取动画，整个滑动留在绘制阶段：
+                        // 每帧不重组、不重新布局。
+                        // 只更新图层变换，因此大网格的代价是每帧每图块一次偏移计算。
+
                         modifier = Modifier.graphicsLayer {
                             val k = 1f - progress.value
                             if (k > 0f && dx != 0f) translationX = dx * k
@@ -138,16 +134,3 @@ fun MetroReflowGrid(
 
 private fun slotsOf(tiles: List<MetroTile>): Map<String, Int> =
     tiles.withIndex().associate { (index, tile) -> tile.name to index }
-
-/** Scrollable wrapper so the grid follows the normal scroll behaviour. */
-@Composable
-fun MetroScrollableGrid(
-    tiles: List<MetroTile>,
-    columns: Int,
-    modifier: Modifier = Modifier,
-    cellContent: @Composable (MetroTile) -> Unit,
-) {
-    Box(modifier.verticalScroll(rememberScrollState())) {
-        MetroReflowGrid(tiles = tiles, columns = columns, cellContent = cellContent)
-    }
-}

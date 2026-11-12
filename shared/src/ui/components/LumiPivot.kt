@@ -3,7 +3,6 @@ package org.tetraploid.lumimultiplatform.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.restingBackground
+import org.tetraploid.lumimultiplatform.ui.design.tappable
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcons
 
 /**
@@ -80,7 +82,7 @@ private fun PivotTab(
 ) {
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
-    val interaction = rememberLumiInteraction()
+    val interaction = rememberInteractionState()
 
     val indicatorWidth by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
@@ -91,10 +93,10 @@ private fun PivotTab(
     Column(
         modifier = Modifier
             .height(40.dp)
-            .background(if (selected) Color.Transparent else interaction.restingBackground())
-            .clickable(
-                interactionSource = interaction.source,
-                indication = null,
+            .tappable(
+                interaction,
+                // 选中页不需要底色：由下方 2dp 指示条表达。
+                background = if (selected) Color.Transparent else interaction.restingBackground(),
                 role = Role.Tab,
                 onClick = onClick,
             )
@@ -158,20 +160,16 @@ fun LumiVerticalPivot(
     Column(modifier = modifier.background(colors.layer)) {
         items.forEach { item ->
             val selected = item.key == selectedKey
-            val interaction = rememberLumiInteraction()
+            val interaction = rememberInteractionState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .background(
-                        if (selected) colors.accentSubtle else interaction.restingBackground(),
-                    )
-                    .clickable(
-                        interactionSource = interaction.source,
-                        indication = null,
+                    .tappable(
+                        interaction,
+                        background = if (selected) colors.accentSubtle else interaction.restingBackground(),
                         role = Role.Tab,
-                        onClick = { onSelect(item.key) },
-                    ),
+                    ) { onSelect(item.key) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -218,19 +216,15 @@ fun LumiDocumentTabs(
     ) {
         items.forEach { item ->
             val selected = item.key == selectedKey
-            val interaction = rememberLumiInteraction()
+            val interaction = rememberInteractionState()
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .background(
-                        if (selected) colors.surface else interaction.restingBackground(),
-                    )
-                    .clickable(
-                        interactionSource = interaction.source,
-                        indication = null,
+                    .tappable(
+                        interaction,
+                        background = if (selected) colors.surface else interaction.restingBackground(),
                         role = Role.Tab,
-                        onClick = { onSelect(item.key) },
-                    )
+                    ) { onSelect(item.key) }
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

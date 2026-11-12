@@ -119,10 +119,8 @@ class LumiEditorState(
         get() = documents.firstOrNull { it.id == activeDocumentId }
 
     fun selectPreviousDocument() {
-        if (documents.isEmpty()) return
         val index = documents.indexOfFirst { it.id == activeDocumentId }
-        if (index <= 0) return
-        activeDocumentId = documents[index - 1].id
+        documents.getOrNull(index - 1)?.let { activeDocumentId = it.id }
     }
 
     internal fun beginWork() {
@@ -142,6 +140,7 @@ class LumiEditorState(
         val index = documents.indexOfFirst { it.id == id }
         if (index < 0) return
         documents.removeAt(index)
+        // 关掉当前页时，优先选中同一位置的下一份，否则退回最后一份。
         if (activeDocumentId == id) {
             activeDocumentId = documents.getOrNull(index)?.id ?: documents.lastOrNull()?.id
         }
@@ -167,27 +166,27 @@ class LumiEditorState(
     }
 
     fun clearOutput() {
-        output.clear()
-        problems.clear()
-        bytecode.clear()
-        vmLog.clear()
+        listOf(output, problems, bytecode, vmLog).forEach { it.clear() }
         lastRunSummary = null
     }
 
+    /** 把一次编译/运行结果并入输出面板，并把摘要写进状态栏。 */
     fun consume(result: LumiToolResult, verb: String) {
-        when (result) {
+        lastRunSummary = when (result) {
             is LumiToolResult.Success -> {
                 output += LumiLogLine(LumiLogLevel.Success, "$verb 完成")
-                result.output.forEach { output += LumiLogLine(LumiLogLevel.Info, it) }
-                lastRunSummary = "$verb 完成"
+                output += result.output.map { LumiLogLine(LumiLogLevel.Info, it) }
+                "$verb 完成"
             }
 
             is LumiToolResult.Failure -> {
                 output += LumiLogLine(LumiLogLevel.Error, "$verb 失败：${result.message}")
                 problems.clear()
                 problems += result.diagnostics
-                val count = result.diagnostics.size
-                lastRunSummary = if (count == 0) "$verb 失败" else "$verb 失败 · $count 条诊断"
+                result.diagnostics.size
+                    .takeIf { it > 0 }
+                    ?.let { "$verb 失败 · $it 条诊断" }
+                    ?: "$verb 失败"
             }
         }
     }

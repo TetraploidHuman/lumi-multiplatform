@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,16 +23,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Windows 10 Mobile style Start screen.
+/** 开始屏幕（Windows 10 Mobile 风格）。
  *
- * Layout from the reference screenshot (1632x564):
- * - two tile groups ("高效工作" / "浏览"), each with a small title above its tile
- *   block and six units wide, side by side on a wide window and stacked on a
- *   narrow one;
- * - a live wallpaper behind everything.
+ * 布局取自参考截图（1632x564）：
+ * - 两个图块分组（「高效工作」/「浏览」），每组上方一行小标题，
+ *   宽窗口时并排、窄窗口时上下堆叠；
+ * - 最底层是一张实时壁纸。
  *
- * @param onOpenFiles invoked when a tile asks for the file browser
+ * @param onOpenFiles 图块请求打开文件浏览器时回调
  */
 @Composable
 fun MetroStartScreen(
@@ -41,8 +41,8 @@ fun MetroStartScreen(
     Box(modifier.fillMaxSize()) {
         MetroWallpaperBackground(wallpaper)
 
-        // A light scrim keeps the tiles readable over a bright wallpaper, the same
-        // way the reference dims its photo slightly.
+        // 一层浅色遮罩让图块在明亮壁纸上依然清晰，
+        // 参考图也是这么把照片稍微压暗的。
         Box(Modifier.fillMaxSize().background(Color(0x26000000)))
 
         StartContent(
@@ -53,77 +53,63 @@ fun MetroStartScreen(
     }
 }
 
-
-
-/**
- * The tile grid, expressed in tile units.
+/** 以图块为单位描述的开始屏幕网格。
  *
- * Measured off the reference: a 1x1 tile is 105px and the gutter between tiles is
- * 8px, so a gutter is 0.076 of a unit. Every group is exactly six units wide 鈥?
- * `6 * 105 + 5 * 8 = 670px`, which is what both groups measure in the reference 鈥?
- * because every row inside a group sums to 6 units:
+ * 参考图实测：1x1 图块 105px，图块间沟槽 8px，即沟槽为 0.076 个单位。
+ * 每组恰好 6 个单位宽 —— `6 * 105 + 5 * 8 = 670px`，与参考图两组实测一致 ——
+ * 因为组内每一行的单位数之和都是 6：
  *
- *   mail(4) + gutter + word/excel(2)          = 6
- *   edge(2) + nvidia(2) + intel(2)            = 6
- *   photo(4) + twitter(2)                     = 6
- *   bilibili(4) + anime(2)                    = 6
+ *   mail(4) + 沟槽 + word/excel(2)          = 6
+ *   edge(2) + nvidia(2) + intel(2)          = 6
+ *   photo(4) + twitter(2)                   = 6
+ *   bilibili(4) + anime(2)                  = 6
  *
- * A group is therefore `6 + 5 * gutter` units, and the two groups sit `1.657` units
- * apart (174px in the reference).
+ * 因此一组是 `6 + 5 * 沟槽` 个单位，两组之间相距 `1.657` 个单位（参考图 174px）。
  */
 private const val TILE_GAP_RATIO = 0.076f
 private const val GROUP_UNITS = 6f + 5f * TILE_GAP_RATIO
 private const val GROUP_GAP_RATIO = 1.657f
 
-/** Group heights in units: group 1 has two 2-row bands, group 2 has three. */
+/** 各组高度（单位数）：第一组两条 2 行带，第二组三条。 */
 private const val WORK_UNITS_H = 4f + 3f * TILE_GAP_RATIO
 private const val BROWSE_UNITS_H = 6f + 5f * TILE_GAP_RATIO
 
-/**
- * How much of the window width the board is allowed to occupy.
+/** 板面最多允许占用的窗口宽度比例。
  *
- * The single knob for overall tile size: tiles are solved from the width, so scaling
- * this scales the whole board. Leaving it below 1 is what keeps the tiles from
- * stretching to fill a wide desktop window.
+ * 这是整体图块尺寸的唯一旋钮：图块由宽度解出，因此缩放它等于缩放整个板面。
+ * 取值小于 1，图块才不会在宽桌面窗口里被拉满。
  */
 private const val BoardWidthRatio = 0.62f
 
-/**
- * Upper bound on a 1x1 tile, in case a huge window survives the ratio.
- */
+/** 1x1 图块的尺寸上限，防止超大窗口在比例之后仍然过大。 */
 private val MaxTileUnit = 96.dp
 
-/**
- * Lower bound on a 1x1 tile.
+/** 1x1 图块的尺寸下限。
  *
- * [BoardWidthRatio] exists to stop tiles stretching on a wide desktop window. Applied
- * to a narrow one it does the opposite and starves the board: the tiles shrink until
- * the fixed-size glyphs and captions no longer fit inside them, which showed up as
- * tiny tiles with oversized letters. Flooring the tile size keeps them legible.
+ * [BoardWidthRatio] 的作用是阻止图块在宽桌面窗口里被拉长；用在窄窗口上却适得其反，
+ * 会把板面饿瘦：图块一路缩小，直到固定尺寸的图标与标题放不进去，
+ * 表现就是「图块很小、字母很大」。给图块尺寸兜底才能保住可读性。
  */
 private val MinTileUnit = 56.dp
 
-/** A group title line plus the gap under it. */
+/** 一行分组标题，加上它下方的间距。 */
 private val GroupTitleHeight = 30.dp
 private val GroupTitleGap = 10.dp
 
-/** Breathing room around the whole board. */
+/** 板面四周的留白。 */
 private val BoardPadding = 24.dp
 
-/**
- * The tile board.
+/** 图块板面。
  *
- * One number 鈥?the unit, a 1x1 tile's side 鈥?drives tile size, gutter and group
- * spacing, so the board can only ever be uniformly scaled: tiles stay square and stay
- * in proportion, which is what keeps them from being squeezed flat or clipped.
+ * 一个数字——单位，即 1x1 图块的边长——同时驱动图块尺寸、沟槽与组间距，
+ * 因此板面只可能整体等比缩放：图块保持正方、保持比例，
+ * 也就不会被压扁或被裁掉。
  *
- * The unit is the smallest of three limits: what fits across [BoardWidthRatio] of the
- * window, what fits down it, and [MaxTileUnit]. The height limit stops a narrow window
- * from producing tiles taller than the viewport, and because every limit already
- * guarantees a fit the board can simply be centred.
+ * 单位取三个上限中的最小值：横向放下 [BoardWidthRatio] 的窗口宽度、
+ * 纵向放得下、以及 [MaxTileUnit]。高度上限阻止窄窗口产出比视口还高的图块；
+ * 由于每个上限都保证了放得下，板面只需居中即可。
  *
- * Narrow windows reflow the second group below the first, which is how Windows adapts
- * a Start screen to fewer columns.
+ * 窄窗口会把第二组重排到第一组下方，Windows 就是这样让开始屏幕适配更少列的。
  */
 @Composable
 private fun StartContent(
@@ -139,74 +125,22 @@ private fun StartContent(
     }
 
     BoxWithConstraints(modifier) {
-        // Captured here so the nested scroll scope can use them without an implicit
-        // receiver, which `BoxWithConstraintsScope` does not allow there.
-        val viewportWidth = maxWidth
-        val viewportHeight = maxHeight
-
-        val available = (viewportWidth - BoardPadding * 2).coerceAtLeast(1.dp)
-
-        // The arrangement is decided on the space that is actually there, so changing
-        // [BoardWidthRatio] only resizes the board without also flipping it between one
-        // and two columns.
-        val sideBySideUnits = GROUP_UNITS * 2 + GROUP_GAP_RATIO
-        val sideBySide = available / sideBySideUnits >= MinTileUnit
-
-        // The ratio is the master knob for how large the board looks: it caps how much
-        // of the window the tiles may claim, so a wide desktop window does not stretch
-        // them across the whole width.
-        val allowedWidth = (viewportWidth * BoardWidthRatio).coerceAtMost(available)
-        val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
-        val unitsTall = if (sideBySide) {
-            maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
-        } else {
-            WORK_UNITS_H + BROWSE_UNITS_H + GROUP_GAP_RATIO
-        }
-
-        // Two constraints on the same unknown: the board has to fit across *and* down.
-        // Taking the smaller keeps tiles square 鈥?sizing off the width alone is what
-        // made a narrow window produce tiles taller than the viewport. The title lines
-        // and board padding are fixed, so they come off the height budget first.
-        val widthUnit = allowedWidth / unitsWide
-        val titleLines = if (sideBySide) 1 else 2
-        val heightUnit = (viewportHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
-
-        // Flooring at [MinTileUnit] is what keeps a cramped window legible: glyphs and
-        // captions are fixed sizes, so a tile smaller than them would overflow instead
-        // of just looking small. The floor can ask for more room than the window has,
-        // which is why the board is allowed to scroll below.
-        val unit = minOf(widthUnit, heightUnit, MaxTileUnit).coerceIn(MinTileUnit, MaxTileUnit)
-
-        val gap = unit * TILE_GAP_RATIO
-        val groupGap = unit * GROUP_GAP_RATIO
-
-        // The board may now be larger than the window, so it has to be scrollable while
-        // still centring whenever it does fit. A scrollable column is measured with an
-        // unbounded height, which would defeat `Arrangement.Center`, so the two cases
-        // are split: centre in a plain Box when it fits, scroll when it does not.
-        val boardWidth = unit * unitsWide
-        val boardHeight = unit * unitsTall + GroupTitleHeight * titleLines
-        val fitsWidth = boardWidth + BoardPadding * 2 <= viewportWidth
-        val fitsHeight = boardHeight + BoardPadding * 2 <= viewportHeight
-
-        // A scroll modifier measures its content with an unbounded size on that axis, which
-        // also removes the free space `Arrangement` needs to centre. Each axis is therefore
-        // only made scrollable when it actually overflows; enabling both unconditionally is
-        // what pinned the taller stacked board to the top-left once it outgrew the window.
+        // 先在此取值，嵌套的滚动作用域就能用它们，而无需隐式接收者——
+        // `BoxWithConstraintsScope` 在那里不允许隐式接收者。
+        val board = solveBoard(maxWidth, maxHeight)
         val scrollX = rememberScrollState()
         val scrollY = rememberScrollState()
 
-        // Two distinct layouts rather than one with conditional modifiers. When the board
-        // fits it is centred against the viewport, which needs the column to span it; when
-        // it does not, a scroll modifier takes over and the content simply starts at the
-        // top. Mixing both on one column made the scroll modifier's unbounded measurement
-        // win, which is why the board sat against the top-left instead of centred.
         val content: @Composable () -> Unit = {
-            Board(sideBySide, groupTitles, unit, gap, groupGap, open)
+            Board(board.sideBySide, groupTitles, board.unit, board.gap, board.groupGap, open)
         }
 
+        // 两种独立布局，而不是一个布局挂条件修饰符。板面放得下时相对视口居中，
+        // 这要求列撑满视口；放不下时由滚动修饰符接管，内容自然从顶部开始。
+        // 把两者混在一列上，滚动修饰符的无界测量会胜出，
+        // 板面因此贴在左上角而不是居中。
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-            if (fitsWidth && fitsHeight) {
+            if (board.fitsWidth && board.fitsHeight) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(BoardPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -218,8 +152,8 @@ private fun StartContent(
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .then(if (fitsWidth) Modifier.fillMaxWidth() else Modifier)
-                        .then(if (fitsWidth) Modifier else Modifier.horizontalScroll(scrollX))
+                        .then(if (board.fitsWidth) Modifier.fillMaxWidth() else Modifier)
+                        .then(if (board.fitsWidth) Modifier else Modifier.horizontalScroll(scrollX))
                         .verticalScroll(scrollY)
                         .padding(BoardPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -232,7 +166,72 @@ private fun StartContent(
     }
 }
 
-/** The groups, arranged side by side or stacked. */
+/** 解算后的板面几何，供布局直接使用。 */
+private data class BoardGeometry(
+    val sideBySide: Boolean,
+    val unit: Dp,
+    val gap: Dp,
+    val groupGap: Dp,
+    val fitsWidth: Boolean,
+    val fitsHeight: Boolean,
+)
+
+/**
+ * 由视口尺寸解算板面几何——纯计算，不涉及组合。
+ *
+ * 单位取三个上限中的最小值：横向放下 [BoardWidthRatio] 的窗口宽度、纵向放得下、
+ * 以及 [MaxTileUnit]；随后再用 [MinTileUnit, MaxTileUnit] 夹取。
+ */
+private fun solveBoard(
+    viewportWidth: Dp,
+    viewportHeight: Dp,
+): BoardGeometry {
+    val available = (viewportWidth - BoardPadding * 2).coerceAtLeast(1.dp)
+
+    // 排版由实际可用空间决定，因此调整 [BoardWidthRatio] 只会改变板面尺寸，
+    // 不会顺带在一列与两列之间来回切换。
+    val sideBySideUnits = GROUP_UNITS * 2 + GROUP_GAP_RATIO
+    val sideBySide = available / sideBySideUnits >= MinTileUnit
+
+    // 这个比例是板面观感大小的总开关：它限制图块能占用多少窗口宽度，
+    // 宽屏桌面因此不会把图块拉满整行。
+    val allowedWidth = (viewportWidth * BoardWidthRatio).coerceAtMost(available)
+    val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
+    val unitsTall = if (sideBySide) {
+        maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
+    } else {
+        WORK_UNITS_H + BROWSE_UNITS_H + GROUP_GAP_RATIO
+    }
+
+    // 同一个未知量受两个约束：板面要**同时**横竖放得下。
+    // 取较小值才能让图块保持正方——只按宽度计算，会让窄窗口产出比视口还高的图块。
+    // 标题行与板面留白是固定值，先从高度预算里扣掉。
+    val widthUnit = allowedWidth / unitsWide
+    val titleLines = if (sideBySide) 1 else 2
+    val heightUnit = (viewportHeight - BoardPadding * 2 - GroupTitleHeight * titleLines) / unitsTall
+
+    // 用 [MinTileUnit] 兜底才能让局促的窗口仍然可读：图标与标题是固定尺寸，
+    // 图块小于它们只会溢出而不是「看起来小」。兜底值可能超出窗口，
+    // 因此板面允许滚动。
+    val unit = minOf(widthUnit, heightUnit, MaxTileUnit).coerceIn(MinTileUnit, MaxTileUnit)
+
+    // 板面现在可能大于窗口，因此要可滚动，同时在放得下时仍居中。
+    // 可滚动列会用无界高度测量，`Arrangement.Center` 因此失效，
+    // 所以拆成两种情况：放得下就用普通 Box 居中，放不下才滚动。
+    val boardWidth = unit * unitsWide
+    val boardHeight = unit * unitsTall + GroupTitleHeight * titleLines
+
+    return BoardGeometry(
+        sideBySide = sideBySide,
+        unit = unit,
+        gap = unit * TILE_GAP_RATIO,
+        groupGap = unit * GROUP_GAP_RATIO,
+        fitsWidth = boardWidth + BoardPadding * 2 <= viewportWidth,
+        fitsHeight = boardHeight + BoardPadding * 2 <= viewportHeight,
+    )
+}
+
+/** 分组：并排或上下堆叠。 */
 @Composable
 private fun Board(
     sideBySide: Boolean,
@@ -252,8 +251,8 @@ private fun Board(
         }
     } else {
         Column(
-            // Fill the available width so the tiles are centred against the window rather
-            // than against the narrower of the two groups' titles.
+            // 撑满可用宽度，图块才会相对窗口居中，
+            // 而不是相对两个分组标题中较窄的那个居中。
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(groupGap),
@@ -264,39 +263,64 @@ private fun Board(
     }
 }
 
-/**
- * Group 1, two bands of six units:
+/** 板面上的一行图块。 */
+@Composable
+private fun TileRow(gap: Dp, content: @Composable RowScope.() -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalAlignment = Alignment.Top,
+        content = content,
+    )
+}
+
+/** 板面上的一列图块，用于 2x2 区块内部的上下两行。 */
+@Composable
+private fun TileColumn(gap: Dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(gap), content = content)
+}
+
+/** 按跨度摆放一个图块，省掉每处重复的 `MetroStartCell` 参数。 */
+@Composable
+private fun startTile(
+    tile: MetroStartTile,
+    unit: Dp,
+    gap: Dp,
+    open: (MetroStartTile) -> Unit,
+    cols: Int = 1,
+    rows: Int = 1,
+) = MetroStartCell(tile, unit, cols = cols, rows = rows, gap = gap) { open(tile) }
+
+/** 第一组，两条 6 单位的带：
  *
  *   mail(4x2)  word  excel
  *   edge(2x2)  nvidia(2x2)  intel(2x2)
- *   (mail spans both rows of the right-hand 2x2 block)
+ *   （mail 跨满右侧 2x2 块的两行）
  */
 @Composable
 private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.mail, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.mail) }
-            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    MetroStartCell(MetroStartData.word, unit, gap = gap) { open(MetroStartData.word) }
-                    MetroStartCell(MetroStartData.excel, unit, gap = gap) { open(MetroStartData.excel) }
+        TileRow(gap) {
+            startTile(MetroStartData.mail, unit, gap, open, cols = 4, rows = 2)
+            TileColumn(gap) {
+                TileRow(gap) {
+                    startTile(MetroStartData.word, unit, gap, open)
+                    startTile(MetroStartData.excel, unit, gap, open)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    MetroStartCell(MetroStartData.powerpoint, unit, gap = gap) { open(MetroStartData.powerpoint) }
-                    MetroStartCell(MetroStartData.store, unit, gap = gap) { open(MetroStartData.store) }
+                TileRow(gap) {
+                    startTile(MetroStartData.powerpoint, unit, gap, open)
+                    startTile(MetroStartData.store, unit, gap, open)
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.edge, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.edge) }
-            MetroStartCell(MetroStartData.nvidia, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.nvidia) }
-            MetroStartCell(MetroStartData.intel, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.intel) }
+        TileRow(gap) {
+            startTile(MetroStartData.edge, unit, gap, open, cols = 2, rows = 2)
+            startTile(MetroStartData.nvidia, unit, gap, open, cols = 2, rows = 2)
+            startTile(MetroStartData.intel, unit, gap, open, cols = 2, rows = 2)
         }
     }
 }
 
-/**
- * Group 2, again six units wide:
+/** 第二组，同样 6 单位宽：
  *
  *   files(4x2)     twitter(2x2)
  *   anime(2x2)     bilibili(4x2)
@@ -304,18 +328,18 @@ private fun WorkTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
 @Composable
 private fun BrowseTiles(unit: Dp, gap: Dp, open: (MetroStartTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.files, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.files) }
-            MetroStartCell(MetroStartData.twitter, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.twitter) }
+        TileRow(gap) {
+            startTile(MetroStartData.files, unit, gap, open, cols = 4, rows = 2)
+            startTile(MetroStartData.twitter, unit, gap, open, cols = 2, rows = 2)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
-            MetroStartCell(MetroStartData.anime, unit, cols = 2, rows = 2, gap = gap) { open(MetroStartData.anime) }
-            MetroStartCell(MetroStartData.bilibili, unit, cols = 4, rows = 2, gap = gap) { open(MetroStartData.bilibili) }
+        TileRow(gap) {
+            startTile(MetroStartData.anime, unit, gap, open, cols = 2, rows = 2)
+            startTile(MetroStartData.bilibili, unit, gap, open, cols = 4, rows = 2)
         }
     }
 }
 
-/** Title above a run of tile blocks. */
+/** 一串图块上方的标题。 */
 @Composable
 private fun StartGroup(
     title: String,
@@ -330,5 +354,3 @@ private fun StartGroup(
         content()
     }
 }
-
-

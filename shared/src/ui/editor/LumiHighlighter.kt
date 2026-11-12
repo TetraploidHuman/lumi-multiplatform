@@ -46,59 +46,63 @@ object LumiKeywordsRules : LumiSyntaxRules {
     override fun tokenize(text: String): List<LumiTokenSpan> = scanGeneric(text)
 }
 
+/**
+ * 扫描通用 token：注释、字符串、数字。
+ *
+ * 每次只回答「从 [index] 开始的下一个 token 是什么」，扫描过程因此是一串纯函数，
+ * 没有可变累加器。
+ */
 internal fun scanGeneric(text: String): List<LumiTokenSpan> {
-    val spans = mutableListOf<LumiTokenSpan>()
-    var index = 0
-    while (index < text.length) {
-        val c = text[index]
-        when {
-            c == '/' && index + 1 < text.length && text[index + 1] == '/' -> {
-                val end = text.indexOf('\n', index).let { if (it < 0) text.length else it }
-                spans += LumiTokenSpan(index, end, LumiTokenKind.Comment)
-                index = end
-            }
+    tailrec fun loop(index: Int, acc: List<LumiTokenSpan>): List<LumiTokenSpan> {
+        if (index >= text.length) return acc
+        val span = tokenAt(text, index)
+        return if (span == null) loop(index + 1, acc) else loop(span.end, acc + span)
+    }
+    return loop(0, emptyList())
+}
 
-            c == '/' && index + 1 < text.length && text[index + 1] == '*' -> {
-                val end = text.indexOf("*/", index + 2).let {
-                    if (it < 0) text.length else it + 2
-                }
-                spans += LumiTokenSpan(index, end, LumiTokenKind.Comment)
-                index = end
-            }
+/** 识别 [index] 处开始的 token；不是 token 起点时返回 null。 */
+private fun tokenAt(text: String, index: Int): LumiTokenSpan? {
+    val c = text[index]
+    val next = text.getOrNull(index + 1)
+    return when {
+        c == '/' && next == '/' -> {
+            val end = text.indexOf('\n', index).let { if (it < 0) text.length else it }
+            LumiTokenSpan(index, end, LumiTokenKind.Comment)
+        }
 
-            c == '"' || c == '\'' -> {
-                var end = index + 1
-                while (end < text.length) {
-                    if (text[end] == '\\') {
-                        end += 2
-                        continue
-                    }
-                    if (text[end] == c) {
-                        end++
-                        break
-                    }
-                    if (text[end] == '\n') break
-                    end++
-                }
-                spans += LumiTokenSpan(index, minOf(end, text.length), LumiTokenKind.String)
-                index = minOf(end, text.length)
-            }
+        c == '/' && next == '*' -> {
+            val end = text.indexOf("*/", index + 2).let { if (it < 0) text.length else it + 2 }
+            LumiTokenSpan(index, end, LumiTokenKind.Comment)
+        }
 
-            c.isDigit() -> {
-                var end = index
-                while (end < text.length && (text[end].isDigit() || text[end] == '.' ||
-                        text[end] == '_' || text[end] in "xXaAbBcCdDeEfF")
-                ) {
-                    end++
-                }
-                spans += LumiTokenSpan(index, end, LumiTokenKind.Number)
-                index = end
-            }
+        c == '"' || c == '\'' -> LumiTokenSpan(index, stringEnd(text, index, c), LumiTokenKind.String)
 
-            else -> index++
+        c.isDigit() -> LumiTokenSpan(index, numberEnd(text, index), LumiTokenKind.Number)
+
+        else -> null
+    }
+}
+
+/** 字符串字面量的结束位置（不含换行；反斜杠转义跳过下一个字符）。 */
+private fun stringEnd(text: String, start: Int, quote: Char): Int {
+    var end = start + 1
+    while (end < text.length) {
+        when (text[end]) {
+            '\\' -> end += 2
+            quote -> return end + 1
+            '\n' -> return end
+            else -> end++
         }
     }
-    return spans
+    return text.length
+}
+
+/** 数字字面量的结束位置：允许小数点、下划线分隔与十六进制字母。 */
+private fun numberEnd(text: String, start: Int): Int {
+    var end = start
+    while (end < text.length && (text[end].isDigit() || text[end] in "._xXaAbBcCdDeEfF")) end++
+    return end
 }
 
 /**

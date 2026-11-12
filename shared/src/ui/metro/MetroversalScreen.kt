@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,40 +28,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Dp
+import org.jetbrains.compose.resources.imageResource
 import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 
-/**
- * Interactive reproduction of the Metroversal file browser.
+/** Metroversal 文件浏览器的可交互复刻。
  *
- * Layers:
- * 1. a real wallpaper photo filling the window;
- * 2. a 281dp acrylic navigation panel drawn on top of a blurred sample of that
- *    same photo, so it shows the wallpaper's light and dark structure;
- * 3. an opaque content area (#1F1F1F) with caption bar, command bar, sort row,
- *    thumbnail grid and bottom command bar.
+ * 分层：
+ * 1. 一张真实壁纸铺满窗口；
+ * 2. 281dp 的亚克力导航面板，画在同一张照片的模糊采样之上，
+ *    因此能透出壁纸的明暗结构；
+ * 3. 不透明的内容区（#1F1F1F），含标题栏、命令栏、排序行、
+ *    缩略图网格与底部命令栏。
  */
 @Preview
 @Composable
@@ -75,27 +67,24 @@ fun MetroversalScreen(
 ) {
     val state = rememberMetroState()
 
-    // Jump to a specific sidebar entry when the screen is opened from a Start tile.
-    androidx.compose.runtime.LaunchedEffect(initialNav) {
-        if (initialNav != null) state.selectNavByLabel(initialNav)
+    // 从开始屏幕的图块进入时，跳到指定的侧栏条目。
+    LaunchedEffect(initialNav) {
+        initialNav?.let(state::selectNavByLabel)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val aspect = if (constraints.maxHeight > 0) {
-            constraints.maxWidth.toFloat() / constraints.maxHeight
-        } else {
-            16f / 10f
-        }
+        val aspect = constraints.maxWidth.toFloat() / constraints.maxHeight.coerceAtLeast(1)
         val wallpaperBitmap = rememberWallpaperBitmap(wallpaper, aspect)
 
-        // One animated value drives the panel width, the label transition and the
-        // tool row, so nothing snaps between the two layouts.
+        // 一个动画值同时驱动面板宽度、文字过渡和工具行，
+        // 两种布局之间因此没有生硬跳变。
         val collapse by animateFloatAsState(
             targetValue = if (state.navExpanded) 0f else 1f,
             animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
             label = "navCollapse",
         )
-        val navWidth = androidx.compose.ui.unit.lerp(Metro.NavWidth, Metro.NavRailWidth, collapse)
+        val navWidth = lerp(Metro.NavWidth, Metro.NavRailWidth, collapse)
+
         Box(Modifier.fillMaxSize()) {
             MetroWallpaperBackground(wallpaper)
 
@@ -134,7 +123,7 @@ fun MetroversalScreen(
     }
 }
 
-// ------------------------------------------------------------------ panels
+// ------------------------------------------------------------------ 面板
 
 @Composable
 private fun AcrylicNavPanel(
@@ -157,15 +146,15 @@ private fun AcrylicNavPanel(
             },
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Title row keeps the hamburger at a fixed spot; only the File label
-            // fades, so the button does not jump when collapsing.
+            // 标题行让汉堡按钮固定在一处，只有 File 文字淡出，
+            // 收起时按钮因此不会跳动。
             MetroNavTitleBar(
                 collapse = collapse,
                 onToggle = state::toggleNav,
                 onFile = { state.toast("File") },
                 onHome = onHome,
             )
-            // Tool row fades out instead of being swapped out.
+            // 工具行用淡出，而不是整块换掉。
             MetroNavTools(
                 canGoBack = state.canGoBack,
                 canGoForward = state.canGoForward,
@@ -174,10 +163,10 @@ private fun AcrylicNavPanel(
                 onUp = state::goUp,
                 collapse = collapse,
             )
-            MetroData.navItems.forEachIndexed { index, (label, icon) ->
+            MetroData.navItems.forEachIndexed { index, item ->
                 MetroNavRow(
-                    label = label,
-                    icon = icon,
+                    label = item.label,
+                    icon = item.icon,
                     selected = state.navIndex == index,
                     collapse = collapse,
                     onClick = { state.selectNav(index) },
@@ -210,15 +199,13 @@ private fun CaptionBar(state: MetroState) {
 
 @Composable
 private fun WallpaperLabel(state: MetroState) {
-    MetroHoverBox(
+    MetroCell(
+        modifier = Modifier.height(22.dp),
+        background = { Metro.IconItemSelected },
+        contentPadding = PaddingValues(horizontal = 8.dp),
         onClick = state::cycleWallpaper,
-        modifier = Modifier.height(22.dp).background(Metro.IconItemSelected),
-        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             MetroIcon(MetroIcons.ImageView, 13.dp, Metro.TextSecondary)
             Spacer(Modifier.width(6.dp))
             Text(
@@ -232,7 +219,7 @@ private fun WallpaperLabel(state: MetroState) {
     }
 }
 
-// ------------------------------------------------------------------ grid
+// ------------------------------------------------------------------ 网格
 
 @Composable
 private fun MetroTileGrid(state: MetroState) {
@@ -244,25 +231,19 @@ private fun MetroTileGrid(state: MetroState) {
         val columns = ((maxWidth - Metro.GridLeft) / (Metro.TileWidth + Metro.TileGap))
             .toInt().coerceAtLeast(1)
 
-        // Only a location change animates. Resizing (sidebar collapse, window
-        // resize) must NOT restart the transition, otherwise several copies of
-        // the grid stack up and the thumbnails flicker.
+        // 只有切换位置才做动画。改变尺寸（收起侧栏、调整窗口）**不能**重启过渡，
+        // 否则多层网格会叠在一起，缩略图随之闪烁。
         AnimatedContent(
             targetState = state.crumbs,
             transitionSpec = {
-                val forward = state.direction != NavDirection.Back
-                val slide = 26
-                val movement = if (forward) {
-                    (fadeIn(tween(190)) + slideInHorizontally(tween(190)) { it / slide })
-                        .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -it / slide })
-                } else {
-                    (fadeIn(tween(190)) + slideInHorizontally(tween(190)) { -it / slide })
-                        .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { it / slide })
-                }
-                // A size transform would re-measure the grid at intermediate widths,
-                // flip the column count back and forth and restart the reflow
-                // animation — that was the jitter when switching folders.
-                movement.using(SizeTransform(clip = false) { _, _ -> tween(0) })
+                // 沿前进方向滑入：前进从右侧进，后退从左侧进。
+                val sign = if (state.direction == NavDirection.Back) -1 else 1
+                val enter = fadeIn(tween(190)) + slideInHorizontally(tween(190)) { sign * it / 26 }
+                val exit = fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -sign * it / 26 }
+
+                // 尺寸变换会在中间宽度重新测量网格，令列数来回翻转并重启重排动画，
+                // 切换文件夹时的抖动就是这么来的。
+                (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> tween(0) })
             },
             label = "grid",
         ) { _ ->
@@ -277,7 +258,7 @@ private fun MetroTileGrid(state: MetroState) {
     }
 }
 
-/** Flat grid content for one location; reflows with animation when [columns] changes. */
+/** 单个位置的扁平网格内容；[columns] 变化时带动画重排。 */
 @Composable
 private fun MetroTileRows(
     tiles: List<MetroTile>,
@@ -292,11 +273,7 @@ private fun MetroTileRows(
         }
         return
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-    ) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         MetroReflowGrid(
             tiles = tiles,
             columns = columns,
@@ -322,34 +299,31 @@ private fun MetroTileList(state: MetroState) {
             .padding(start = Metro.GridLeft),
     ) {
         state.visibleTiles.forEach { tile ->
-            val hover = rememberHoverState()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .background(
-                        when {
-                            state.selectedTile == tile.name -> Metro.TileSelected
-                            hover.isHovered -> Metro.TileHover
-                            else -> Color.Transparent
-                        },
-                    )
-                    .metroClickable(hover) {
-                        if (tile.isFolder) state.openTile(tile) else state.selectedTile = tile.name
-                    },
-                verticalAlignment = Alignment.CenterVertically,
+            MetroCell(
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+                background = Metro.selectedBackground(
+                    selected = state.selectedTile == tile.name,
+                    fill = Metro.TileSelected,
+                    hover = Metro.TileHover,
+                ),
+                contentAlignment = Alignment.CenterStart,
+                onClick = {
+                    if (tile.isFolder) state.openTile(tile) else state.selectedTile = tile.name
+                },
             ) {
-                Box(Modifier.size(28.dp)) { MetroThumbnail(tile) }
-                Spacer(Modifier.width(12.dp))
-                Text(tile.name, style = Metro.TileLabel, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(28.dp)) { MetroThumbnail(tile) }
+                    Spacer(Modifier.width(12.dp))
+                    Text(tile.name, style = Metro.TileLabel, maxLines = 1)
+                }
             }
         }
     }
 }
 
-// ------------------------------------------------------------------ helpers
+// ------------------------------------------------------------------ 辅助
 
-/** Small self-clearing toast used for placeholder actions. */
+/** 占位动作使用的自动消失小提示。 */
 @Composable
 private fun BlockingToast(text: String?) {
     if (text == null) return
@@ -370,48 +344,16 @@ private fun BlockingToast(text: String?) {
     }
 }
 
-/**
- * Decode the wallpaper and crop it to the viewport aspect ratio, matching what
- * ContentScale.Crop does for the visible background, so the acrylic sample
- * lines up with the photo behind it.
- */
+ /**
+  * 解码壁纸并按视口宽高比裁切，与 `ContentScale.Crop` 的可见结果一致，
+  * 亚克力采样才能和背后的照片对齐。
+  */
 @Composable
 private fun rememberWallpaperBitmap(wallpaper: MetroWallpaper, viewportAspect: Float): ImageBitmap {
-    val original = org.jetbrains.compose.resources.imageResource(wallpaper.resource)
+    val original = imageResource(wallpaper.resource)
     return remember(original, viewportAspect) {
-        val targetW = 480
-        val targetH = (targetW / viewportAspect).toInt().coerceAtLeast(2)
-        val cropped = ImageBitmap(targetW, targetH)
-
-        val srcAspect = original.width.toFloat() / original.height
-        val dstAspect = targetW.toFloat() / targetH
-        val srcW: Int
-        val srcH: Int
-        if (srcAspect > dstAspect) {
-            srcH = original.height
-            srcW = (srcH * dstAspect).toInt().coerceAtLeast(2)
-        } else {
-            srcW = original.width
-            srcH = (srcW / dstAspect).toInt().coerceAtLeast(2)
-        }
-
-        CanvasDrawScope().draw(
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-            canvas = Canvas(cropped),
-            size = Size(targetW.toFloat(), targetH.toFloat()),
-        ) {
-            drawImage(
-                image = original,
-                srcOffset = IntOffset((original.width - srcW) / 2, (original.height - srcH) / 2),
-                srcSize = IntSize(srcW, srcH),
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(targetW, targetH),
-                filterQuality = FilterQuality.Low,
-            )
-        }
-        cropped
+        val width = 480
+        val height = (width / viewportAspect).toInt().coerceAtLeast(2)
+        MetroBlur.coverCrop(original, width, height)
     }
 }
-
-

@@ -3,21 +3,21 @@ package org.tetraploid.lumimultiplatform.ui.metro
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** What a Start tile opens. */
+/** 一个开始图块会打开什么。 */
 sealed interface MetroStartAction {
-    /** Opens the file browser, optionally at a specific sidebar entry. */
+    /** 打开文件浏览器，可指定侧栏条目。 */
     data class OpenFiles(val navLabel: String? = null) : MetroStartAction
 
-    /** Placeholder for apps that are not implemented yet. */
+    /** 尚未实现的应用占位。 */
     data class Launch(val appName: String) : MetroStartAction
 }
 
 /**
- * A Start tile's appearance.
+ * 一个开始图块的外观。
  *
- * The span is deliberately *not* here: it belongs to the layout, where the tile is
- * placed as `MetroStartCell(tile, unit, cols = 2, rows = 2)`. Keeping the size out of
- * the data means the same tile description can be dropped anywhere.
+ * 跨度刻意**不**放在这里：它属于布局，写在该图块被摆放的地方，例如
+ * `MetroStartCell(tile, unit, cols = 2, rows = 2)`。把尺寸排除在数据之外，
+ * 同一份图块描述就能放到任意位置。
  */
 data class MetroStartTile(
     val label: String,
@@ -30,8 +30,8 @@ data class MetroStartTile(
 
 object MetroStartData {
 
-    // Palette from the reference. Blue carries the screen, a few tiles keep a brand
-    // colour. Flat fills only.
+    // 取自参考图的配色：蓝色主导整个屏幕，少数图块保留品牌色。全部为纯色填充。
+
     val AccentBlue = Color(0xFF7FC5FF)
     val MidBlue = Color(0xFF4A9BD8)
     val DeepBlue = Color(0xFF0078D7)
@@ -42,7 +42,7 @@ object MetroStartData {
     val BilibiliPink = Color(0xFFD76789)
     val TwitterBlue = Color(0xFF1DA1F2)
 
-    // ---- tiles -----------------------------------------------------------
+    // ---- 图块 -----------------------------------------------------------
 
     val mail = MetroStartTile(
         label = "邮件", accent = AccentBlue,

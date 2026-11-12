@@ -4,14 +4,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -37,51 +34,74 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import org.jetbrains.compose.resources.painterResource
-
-/** Hover state shared by every interactive chrome element. */
-class HoverState(val interactionSource: MutableInteractionSource, val isHovered: Boolean)
-
-@Composable
-fun rememberHoverState(): HoverState {
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    return remember(source, hovered) { HoverState(source, hovered) }
-}
+import org.tetraploid.lumimultiplatform.ui.design.InteractionState
+import org.tetraploid.lumimultiplatform.ui.design.pressable
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.icons.LumiIcon
 
 /**
- * Metro has no ripple: pressing an item only changes its background. Compose's
- * default indication paints a radial wash that spills over the whole slot, which
- * is what produced the dark block to the right of a hovered tile.
+ * Metro 没有涟漪：按下条目时只改变底色。
+ * Compose 默认的 indication 会画一圈径向水波并溢出整个槽位，
+ * 之前图块右侧那块突兀的深色就是这么来的。
  */
-@Composable
 fun Modifier.metroClickable(
-    hover: HoverState? = null,
+    interaction: InteractionState,
     enabled: Boolean = true,
     onClick: () -> Unit,
-): Modifier {
-    val source = hover?.interactionSource ?: remember { MutableInteractionSource() }
-    val modifier = if (hover != null) this.hoverable(source) else this
-    return modifier.clickable(
-        interactionSource = source,
-        indication = null,
-        enabled = enabled,
-        onClick = onClick,
-    )
-}
-
-// ---------------------------------------------------------------- nav title
+): Modifier = this.hoverable(interaction.source).pressable(interaction, enabled, onClick = onClick)
 
 /**
- * Nav title row: hamburger + File.
+ * Metro 外壳里的一个可点击条状单元格。
  *
- * The hamburger keeps a fixed position so collapsing never makes it jump; only
- * the "File" label fades away as the panel narrows.
+ * 所有外壳控件本质相同：一块命中区域，底色随悬停与「是否为当前项」变化，
+ * 内部居中放图标或文字。底色由 [background] 根据悬停状态给出，
+ * 各调用点自己声明优先级（例如选中压过悬停）而不重复这套管线；
+ * 内容 lambda 也拿到同一个悬停标记，供轨道提示这类仅悬停时出现的元素使用。
+ */
+@Composable
+fun MetroCell(
+    modifier: Modifier = Modifier,
+    background: (hovered: Boolean) -> Color = Metro.HoverBackground,
+    enabled: Boolean = true,
+    contentAlignment: Alignment = Alignment.Center,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    onClick: () -> Unit,
+    content: @Composable BoxScope.(hovered: Boolean) -> Unit,
+) {
+    val interaction = rememberInteractionState()
+    Box(
+        modifier = modifier
+            .background(background(interaction.hovered))
+            .metroClickable(interaction, enabled = enabled, onClick = onClick)
+            .padding(contentPadding),
+        contentAlignment = contentAlignment,
+    ) {
+        content(interaction.hovered)
+    }
+}
+
+// ---- 导航标题
+
+/** 标题栏里的文字条目：File / 开始。 */
+@Composable
+private fun TitleLabel(text: String, onClick: () -> Unit) {
+    MetroCell(
+        modifier = Modifier.height(Metro.TitleHeight),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        onClick = onClick,
+    ) {
+        Text(text, style = Metro.MenuText)
+    }
+}
+
+/**
+ * 导航标题行：汉堡按钮 + File。
+ *
+ * 汉堡按钮位置固定，收起时不会跳动；只有 “File” 文字随面板变窄而淡出。
  */
 @Composable
 fun MetroNavTitleBar(
@@ -94,33 +114,32 @@ fun MetroNavTitleBar(
         modifier = Modifier.fillMaxWidth().height(Metro.TitleHeight).clipToBounds(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MetroHoverBox(onClick = onToggle, modifier = Modifier.size(48.dp, Metro.TitleHeight)) {
+        MetroCell(
+            modifier = Modifier.size(48.dp, Metro.TitleHeight),
+            onClick = onToggle,
+        ) {
             MetroIcon(MetroIcons.Menu, 13.dp, Metro.TextPrimary)
         }
         Spacer(Modifier.width(5.dp))
-        Box(
+        // 整块随收起淡出，但保留槽位高度，背景不会跟着跳。
+        Row(
             modifier = Modifier
-                .graphicsLayer { alpha = (1f - collapse * 1.8f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = fadeAlpha(collapse) }
                 .height(Metro.TitleHeight),
-            contentAlignment = Alignment.CenterStart,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MetroHoverBox(onClick = onFile, modifier = Modifier.height(Metro.TitleHeight)) {
-                    Text("File", style = Metro.MenuText, modifier = Modifier.padding(horizontal = 8.dp))
-                }
-                if (onHome != null) {
-                    MetroHoverBox(onClick = onHome, modifier = Modifier.height(Metro.TitleHeight)) {
-                        Text("开始", style = Metro.MenuText, modifier = Modifier.padding(horizontal = 8.dp))
-                    }
-                }
-            }
+            TitleLabel("File", onFile)
+            onHome?.let { TitleLabel("开始", it) }
         }
     }
 }
 
-// ---------------------------------------------------------------- nav tools
+/** 收起进度 0..1 对应的淡出透明度：越收起越透明。 */
+private fun fadeAlpha(collapse: Float): Float = (1f - collapse * 1.8f).coerceIn(0f, 1f)
 
-/** Nav tool row: back / forward / drop-down, with Up pinned to the right. */
+// ---- 导航工具
+
+/** 导航工具行：后退 / 前进 / 下拉，向上按钮固定在右侧。 */
 @Composable
 fun MetroNavTools(
     canGoBack: Boolean,
@@ -130,8 +149,8 @@ fun MetroNavTools(
     onUp: () -> Unit,
     collapse: Float = 0f,
 ) {
-    // The row keeps its slot height so the list below never moves; it just fades.
-    val alpha = (1f - collapse * 1.8f).coerceIn(0f, 1f)
+    // 该行保留自身高度，下方列表因此不会位移，只是整体淡出。
+    val alpha = fadeAlpha(collapse)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -143,38 +162,36 @@ fun MetroNavTools(
         NavToolButton(16.dp, MetroIcons.Forward, canGoForward, onForward, 56.dp)
         NavToolButton(16.dp, MetroIcons.ChevronDown, true, onUp, 56.dp)
         Spacer(Modifier.weight(1f))
-        NavToolButton(  16.dp, MetroIcons.ArrowUp, true, onUp, 56.dp)
+        NavToolButton(16.dp, MetroIcons.ArrowUp, true, onUp, 56.dp)
     }
 }
 
 @Composable
 private fun NavToolButton(iconSize: Dp, icon: ImageVector, enabled: Boolean, onClick: () -> Unit, boxWidth: Dp) {
-    val hover = rememberHoverState()
     val tint = when {
         !enabled -> Metro.TextMuted
         icon === MetroIcons.ChevronDown -> Metro.TextChevron
         else -> Metro.TextPrimary
     }
-    Box(
-        modifier = Modifier
-            .size(boxWidth, Metro.ToolsHeight)
-            .background(if (hover.isHovered && enabled) Metro.HoverWash else Color.Transparent)
-            .metroClickable(hover, enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    MetroCell(
+        modifier = Modifier.size(boxWidth, Metro.ToolsHeight),
+        background = Metro.enabledBackground(enabled),
+        enabled = enabled,
+        onClick = onClick,
     ) {
         MetroIcon(icon, iconSize, tint)
     }
 }
 
-// ---------------------------------------------------------------- nav rows
+// ---- 导航条目
 
 /**
- * A navigation entry.
+ * 一个导航条目。
  *
- * The icon is anchored at 17dp in both states — because the rail is 48dp wide,
- * an icon at 17dp is already visually centred in it, so nothing jumps.
+ * 两种状态下图标都锚定在 17dp：轨道宽 48dp，17dp 处的图标本来就视觉居中，
+ * 所以状态切换时不会跳动。
  *
- * @param collapse 0 = fully expanded, 1 = fully collapsed
+ * @param collapse 0 表示完全展开，1 表示完全收起
  */
 @Composable
 fun MetroNavRow(
@@ -184,25 +201,24 @@ fun MetroNavRow(
     collapse: Float,
     onClick: () -> Unit,
 ) {
-    val hover = rememberHoverState()
     val tint = if (selected) Metro.TextPrimary else Metro.TextNav
-    Box(
+    MetroCell(
         modifier = Modifier
             .fillMaxWidth()
-            .height(Metro.NavRowHeight)
-            .background(
-                when {
-                    selected -> Metro.NavSelected
-                    hover.isHovered -> Metro.NavHover
-                    else -> Color.Transparent
-                },
-            )
-            .metroClickable(hover, onClick = onClick),
-    ) {
-        // Content is clipped so the label can slide away under the icon.
+            .height(Metro.NavRowHeight),
+        background = { hovered ->
+            when {
+                selected -> Metro.NavSelected
+                hovered -> Metro.NavHover
+                else -> Color.Transparent
+            }
+        },
+        onClick = onClick,
+    ) { hovered ->
+        // 内容被裁切，文字才能滑到图标下方消失。
         Box(Modifier.fillMaxSize().clipToBounds()) {
-            // Icon stays put; the label slides toward it while fading out, so the
-            // row collapses into the rail instead of jumping.
+            // 图标不动，文字一边淡出一边向它滑动，
+            // 整行因此收进轨道，而不是生硬跳变。
             val shift = with(LocalDensity.current) { (-30.dp * collapse).toPx() }
             NavRowIcon(icon, tint)
             Text(
@@ -219,13 +235,11 @@ fun MetroNavRow(
             )
         }
 
-        if (collapse > 0.9f && hover.isHovered) {
-            RailTooltip(label)
-        }
+        if (collapse > 0.9f && hovered) RailTooltip(label)
     }
 }
 
-/** Icon anchored at 17dp — the same spot in the expanded panel and in the rail. */
+/** 锚定在 17dp 的图标：展开面板与轨道中是同一位置。 */
 @Composable
 private fun BoxScope.NavRowIcon(icon: ImageVector, tint: Color) {
     MetroIcon(
@@ -236,7 +250,7 @@ private fun BoxScope.NavRowIcon(icon: ImageVector, tint: Color) {
     )
 }
 
-/** Label bubble shown beside a collapsed rail item on hover. */
+/** 轨道条目悬停时在右侧弹出的文字气泡。 */
 @Composable
 private fun RailTooltip(label: String) {
     androidx.compose.ui.window.Popup(
@@ -257,40 +271,12 @@ private fun RailTooltip(label: String) {
 
 private val mockCrumbs = listOf("Lumi Multipath", "master", "src", "components")
 
-// 1. 宽屏预览 (大于 820dp)：显示所有按钮
+// 三种宽度验证命令栏的降级：宽屏全显示，620~820dp 去掉 Sort/Search，窄屏再省掉 New。
 @Preview(name = "Full Width (Desktop)", widthDp = 1000, showBackground = true)
-@Composable
-fun MetroCommandBarPreview_FullWidth() {
-    MetroCommandBar(
-        crumbs = mockCrumbs,
-        onCrumb = {},
-        onRefresh = {},
-        onNew = {},
-        onSort = {},
-        onSearch = {},
-        onMore = {}
-    )
-}
-
-// 2. 中等宽度 (620dp ~ 820dp)：隐藏 Sort 和 Search
 @Preview(name = "Medium Width", widthDp = 750, showBackground = true)
-@Composable
-fun MetroCommandBarPreview_MediumWidth() {
-    MetroCommandBar(
-        crumbs = mockCrumbs,
-        onCrumb = {},
-        onRefresh = {},
-        onNew = {},
-        onSort = {},
-        onSearch = {},
-        onMore = {}
-    )
-}
-
-// 3. 窄屏 / 手机端 (小于 620dp)：隐藏 New, Sort, Search
 @Preview(name = "Compact Width", widthDp = 400, showBackground = true)
 @Composable
-fun MetroCommandBarPreview_CompactWidth() {
+private fun MetroCommandBarPreview() {
     MetroCommandBar(
         crumbs = mockCrumbs,
         onCrumb = {},
@@ -298,13 +284,13 @@ fun MetroCommandBarPreview_CompactWidth() {
         onNew = {},
         onSort = {},
         onSearch = {},
-        onMore = {}
+        onMore = {},
     )
 }
 
-// ---------------------------------------------------------------- command bar
+// ---- 命令栏
 
-/** Command bar: computer icon + breadcrumb trail, then the right-hand tool cluster. */
+/** 命令栏：电脑图标 + 面包屑，右侧是工具按钮组。 */
 @Composable
 fun MetroCommandBar(
     crumbs: List<String>,
@@ -316,8 +302,8 @@ fun MetroCommandBar(
     onMore: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(Metro.ToolBarHeight)) {
-        // Metro drops lower-priority commands first when the bar gets narrow,
-        // so the breadcrumb always keeps room.
+        // Metro 在变窄时优先丢弃低优先级命令，
+        // 面包屑因此总能保留空间。
         val compact = maxWidth < 620.dp
         val medium = maxWidth < 820.dp
 
@@ -340,8 +326,8 @@ fun MetroCommandBar(
                 }
             }
 
-            // Command buttons are full-height 56dp boxes with a 12dp gap, matching the
-            // 68dp glyph pitch measured in the reference screenshot.
+            // 命令按钮是占满高度的 56dp 方块，间距 12dp，
+            // 对应参考图实测的 68dp 图标节距。
             CommandIcon(MetroIcons.ChevronDown, 7.dp, Metro.TextSecondary, onMore)
             Spacer(Modifier.width(Metro.CommandButtonGap))
             CommandIcon(MetroIcons.Refresh, 17.dp, Metro.TextSecondary, onRefresh)
@@ -366,14 +352,10 @@ fun MetroCommandBar(
 
 @Composable
 private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
-    val hover = rememberHoverState()
-    Box(
-        modifier = Modifier
-            .background(if (hover.isHovered) Metro.HoverWash else Color.Transparent)
-            .metroClickable(hover, onClick = onClick)
-            .fillMaxHeight()
-            .padding(horizontal = 3.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center
+    MetroCell(
+        modifier = Modifier.fillMaxHeight(),
+        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 3.dp),
+        onClick = onClick,
     ) {
         Text(
             text = text,
@@ -385,23 +367,19 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun CommandIcon(icon: ImageVector, iconSize: Dp, tint: Color, onClick: () -> Unit) {
-    val hover = rememberHoverState()
-    Box(
-        // Full-height hit area, like the window buttons: the hover wash fills the
-        // whole command bar strip instead of a small square around the glyph.
-        modifier = Modifier
-            .size(Metro.CommandButtonWidth, Metro.ToolBarHeight)
-            .background(if (hover.isHovered) Metro.HoverWash else Color.Transparent)
-            .metroClickable(hover, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    // 命中区域占满高度，和窗口按钮一致：悬停底色铺满整条命令栏，
+    // 而不是图标周围的一个小方块。
+    MetroCell(
+        modifier = Modifier.size(Metro.CommandButtonWidth, Metro.ToolBarHeight),
+        onClick = onClick,
     ) {
         MetroIcon(icon, iconSize, tint)
     }
 }
 
-// ---------------------------------------------------------------- caption bar
+// ---- 标题栏
 
-/** Window buttons on the right of the caption bar. */
+/** 标题栏右侧的窗口按钮。 */
 @Composable
 fun MetroWindowButtons(
     onMinimize: () -> Unit,
@@ -419,37 +397,34 @@ fun MetroWindowButtons(
 
 @Composable
 private fun WindowButton(icon: ImageVector, iconSize: Dp, onClick: () -> Unit, dangerous: Boolean = false) {
-    val hover = rememberHoverState()
-    Box(
-        modifier = Modifier
-            .size(48.dp, Metro.TitleHeight)
-            .background(
-                when {
-                    hover.isHovered && dangerous -> Metro.CloseHover
-                    hover.isHovered -> Metro.HoverWash
-                    else -> Color.Transparent
-                },
-            )
-            .metroClickable(hover, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    MetroCell(
+        modifier = Modifier.size(48.dp, Metro.TitleHeight),
+        background = { hovered ->
+            when {
+                !hovered -> Color.Transparent
+                dangerous -> Metro.CloseHover
+                else -> Metro.HoverWash
+            }
+        },
+        onClick = onClick,
     ) {
         MetroIcon(icon, iconSize, Metro.TextPrimary)
     }
 }
 
-// ---------------------------------------------------------------- sort bar
+// ---- 排序栏
 
-/** Sort row: "Sort by:" + accent value + direction arrow; clicking flips the order. */
+/** 排序行：“Sort by:” + 强调色值 + 方向箭头；点击切换排序方向。 */
 @Composable
 fun MetroSortRow(label: String, ascending: Boolean, onClick: () -> Unit) {
-    val hover = rememberHoverState()
+    val interaction = rememberInteractionState()
     val rotation by animateFloatAsState(if (ascending) 0f else 180f, tween(180), label = "sortDirection")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(Metro.SortHeight)
-            .background(if (hover.isHovered) Metro.HoverWash else Color.Transparent)
-            .metroClickable(hover, onClick = onClick)
+            .background(if (interaction.hovered) Metro.HoverWash else Color.Transparent)
+            .metroClickable(interaction, onClick = onClick)
             .padding(start = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -463,9 +438,9 @@ fun MetroSortRow(label: String, ascending: Boolean, onClick: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- thumbnails
+// ---- 缩略图
 
-/** Maps a file kind to its glyph. */
+/** 把文件类型映射到对应图标。 */
 private fun iconFor(kind: MetroFileKind): ImageVector = when (kind) {
     MetroFileKind.Folder -> MetroIcons.Folder
     MetroFileKind.Image -> MetroIcons.ImageView
@@ -478,13 +453,15 @@ private fun iconFor(kind: MetroFileKind): ImageVector = when (kind) {
     MetroFileKind.Config -> MetroIcons.FileConfig
 }
 
-/** Thumbnail for one entry: photo preview for images, a type glyph otherwise. */
+/**
+ * 单个条目的缩略图：图片显示照片预览，其余显示类型图标。
+ */
 @Composable
 fun MetroThumbnail(tile: MetroTile) {
     val res = tile.thumbnail?.let { metroThumbnails[it] }
     if (res != null) {
-        // painterResource already caches per resource, so the decoded bitmap is
-        // reused across reflows instead of being re-decoded every frame.
+        // painterResource 本身按资源缓存，解码后的位图在重排之间复用，
+        // 不会每帧重新解码。
         Image(
             painter = painterResource(res),
             contentDescription = null,
@@ -508,10 +485,10 @@ fun MetroThumbnail(tile: MetroTile) {
 }
 
 /**
- * Single file tile.
+ * 单个文件图块。
  *
- * The hover/selection wash covers exactly the tile column (thumbnail + label),
- * and the 36dp gap on the right stays pristine, which is what Metro does.
+ * 悬停／选中底色只覆盖图块那一列（缩略图 + 标题），
+ * 右侧 36dp 的间隙保持干净，这正是 Metro 的做法。
  */
 @Composable
 fun MetroTileCell(
@@ -520,13 +497,13 @@ fun MetroTileCell(
     onSelect: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val hover = rememberHoverState()
+    val interaction = rememberInteractionState()
     Row(
         modifier = Modifier
             .width(Metro.TileWidth + Metro.TileGap)
-            .metroClickable(hover) {
-                // Folders open on a single click, matching the touch-first Metro
-                // interaction model; files only get selected.
+            .metroClickable(interaction) {
+                // 文件夹单击即打开，符合 Metro 触摸优先的交互模型；
+                // 文件只是选中。
                 if (tile.isFolder) onOpen() else onSelect()
             },
     ) {
@@ -536,7 +513,7 @@ fun MetroTileCell(
                 .background(
                     when {
                         selected -> Metro.TileSelected
-                        hover.isHovered -> Metro.TileHover
+                        interaction.hovered -> Metro.TileHover
                         else -> Color.Transparent
                     },
                 ),
@@ -557,9 +534,9 @@ fun MetroTileCell(
     }
 }
 
-// ---------------------------------------------------------------- bottom bar
+// ---- 底部栏
 
-/** Bottom command bar: text actions on the left, item count and view toggles on the right. */
+/** 底部命令栏：左侧文字动作，右侧条目数与视图切换。 */
 @Composable
 fun MetroBottomBar(
     actions: List<String>,
@@ -575,21 +552,11 @@ fun MetroBottomBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         actions.forEachIndexed { index, label ->
-            val selected = index == selectedAction
-            val hover = rememberHoverState()
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .background(
-                        when {
-                            selected -> Metro.BarItemSelected
-                            hover.isHovered -> Metro.HoverWash
-                            else -> Color.Transparent
-                        },
-                    )
-                    .metroClickable(hover) { onAction(index) }
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center,
+            MetroCell(
+                modifier = Modifier.fillMaxHeight(),
+                background = Metro.selectedBackground(index == selectedAction, Metro.BarItemSelected),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                onClick = { onAction(index) },
             ) {
                 Text(label, style = Metro.BarText, maxLines = 1)
             }
@@ -615,47 +582,14 @@ private fun BarIcon(
     iconSize: Dp = 16.dp,
     onClick: () -> Unit,
 ) {
-    val hover = rememberHoverState()
-    Box(
-        // Full-height like the other bar buttons, so the wash fills the strip.
-        modifier = Modifier
-            .size(38.dp, Metro.BottomHeight)
-            .background(
-                when {
-                    selected -> Metro.IconItemSelected
-                    hover.isHovered -> Metro.HoverWash
-                    else -> Color.Transparent
-                },
-            )
-            .metroClickable(hover, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    MetroCell(
+        // 与其他栏按钮一样占满高度，悬停底色铺满整条。
+        modifier = Modifier.size(38.dp, Metro.BottomHeight),
+        background = Metro.selectedBackground(selected, Metro.IconItemSelected),
+        onClick = onClick,
     ) {
         MetroIcon(icon, iconSize, Metro.TextPrimary)
     }
 }
 
-// ---------------------------------------------------------------- helpers
-
-/** A hover-highlighted clickable box used by the menu bar items. */
-@Composable
-fun MetroHoverBox(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentAlignment: Alignment = Alignment.Center,
-    content: @Composable () -> Unit,
-) {
-    val hover = rememberHoverState()
-    Box(
-        modifier = modifier
-            .background(if (hover.isHovered) Metro.HoverWash else Color.Transparent)
-            .metroClickable(hover, onClick = onClick),
-        contentAlignment = contentAlignment,
-    ) {
-        content()
-    }
-}
-
-
-
-
-
+// ---- 辅助

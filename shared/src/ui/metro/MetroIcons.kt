@@ -1,20 +1,15 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.icons.IconBuilder
+import org.tetraploid.lumimultiplatform.ui.icons.LumiIcon
+import org.tetraploid.lumimultiplatform.ui.icons.fill as solid
+import org.tetraploid.lumimultiplatform.ui.icons.stroke
 
 /**
  * Metroversal 界面里出现的全部线形图标，按参考图手绘。
@@ -23,28 +18,7 @@ import androidx.compose.ui.unit.dp
 object MetroIcons {
 
     private fun icon(name: String, build: ImageVector.Builder.() -> Unit): ImageVector =
-        ImageVector.Builder(
-            name = name,
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply(build).build()
-
-    private fun ImageVector.Builder.stroke(width: Float = 1.7f, block: PathBuilder.() -> Unit) {
-        path(
-            fill = null,
-            stroke = SolidColor(Color.White),
-            strokeLineWidth = width,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-            pathBuilder = block,
-        )
-    }
-
-    private fun ImageVector.Builder.solid(block: PathBuilder.() -> Unit) {
-        path(fill = SolidColor(Color.White), pathBuilder = block)
-    }
+        IconBuilder.paths(name, build)
 
     private fun PathBuilder.poly(vararg pts: Float) {
         moveTo(pts[0], pts[1])
@@ -278,7 +252,7 @@ object MetroIcons {
         stroke(1.5f) { poly(4.6f, 9.2f, 13.2f, 9.2f) }
     }
 
-    /** Plain text document. */
+    /** 纯文本文档。 */
     val FileText: ImageVector = icon("FileText") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -293,7 +267,7 @@ object MetroIcons {
         }
     }
 
-    /** Source code file: document with angle brackets. */
+    /** 源码文件：带尖括号的文档。 */
     val FileCode: ImageVector = icon("FileCode") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -307,7 +281,7 @@ object MetroIcons {
         }
     }
 
-    /** Archive / zip. */
+    /** 压缩包 / zip。 */
     val FileArchive: ImageVector = icon("FileArchive") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -331,7 +305,7 @@ object MetroIcons {
         }
     }
 
-    /** Audio track. */
+    /** 音频轨道。 */
     val FileAudio: ImageVector = icon("FileAudio") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -345,7 +319,7 @@ object MetroIcons {
         }
     }
 
-    /** Video clip. */
+    /** 视频片段。 */
     val FileVideo: ImageVector = icon("FileVideo") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -359,7 +333,7 @@ object MetroIcons {
         }
     }
 
-    /** Executable / binary. */
+    /** 可执行文件 / 二进制。 */
     val FileBinary: ImageVector = icon("FileBinary") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -381,7 +355,7 @@ object MetroIcons {
         }
     }
 
-    /** Configuration file. */
+    /** 配置文件。 */
     val FileConfig: ImageVector = icon("FileConfig") {
         stroke(1.5f) {
             poly(5f, 2.4f, 14.2f, 2.4f)
@@ -407,9 +381,9 @@ object MetroIcons {
         solid { circle(17.4f, 7.8f, 1.8f) }
     }
 
-    // ------------------------------------------------------------ start screen
+    // ------------------------------------------------------------ 开始屏幕
 
-    /** Envelope, mail tile. */
+    /** 信封，邮件图块。 */
     val Mail: ImageVector = icon("Mail") {
         stroke(1.6f) {
             rect(2f, 5f, 22f, 19f)
@@ -417,7 +391,7 @@ object MetroIcons {
         }
     }
 
-    /** Sun with rays, weather tile. */
+    /** 带光芒的太阳，天气图块。 */
     val Weather: ImageVector = icon("Weather") {
         solid { circle(12f, 12f, 4.6f) }
         stroke(1.7f) {
@@ -432,7 +406,7 @@ object MetroIcons {
         }
     }
 
-    /** Calendar page with a date grid. */
+    /** 带日期网格的日历页。 */
     val Calendar: ImageVector = icon("Calendar") {
         stroke(1.6f) {
             rect(2.6f, 4.4f, 21.4f, 21.4f)
@@ -448,7 +422,7 @@ object MetroIcons {
         }
     }
 
-    /** Camera body with lens. */
+    /** 带镜头的相机机身。 */
     val Camera: ImageVector = icon("Camera") {
         stroke(1.6f) {
             poly(2.4f, 7.6f, 6.4f, 7.6f, 7.8f, 4.8f, 16.2f, 4.8f, 17.6f, 7.6f, 21.6f, 7.6f)
@@ -458,7 +432,7 @@ object MetroIcons {
         }
     }
 
-    /** Bell, notifications. */
+    /** 铃铛，通知。 */
     val Bell: ImageVector = icon("Bell") {
         stroke(1.6f) {
             moveTo(5.4f, 17.4f)
@@ -472,7 +446,7 @@ object MetroIcons {
         }
     }
 
-    /** Microphone. */
+    /** 麦克风。 */
     val Microphone: ImageVector = icon("Microphone") {
         stroke(1.6f) {
             poly(9f, 3.4f, 15f, 3.4f, 15f, 12.4f, 9f, 12.4f)
@@ -486,7 +460,7 @@ object MetroIcons {
         }
     }
 
-    /** Gear, settings. */
+    /** 齿轮，设置。 */
     val Settings: ImageVector = icon("Settings") {
         solid { circle(12f, 12f, 3.2f) }
         stroke(1.6f) {
@@ -502,7 +476,7 @@ object MetroIcons {
         }
     }
 
-    /** Power symbol. */
+    /** 电源符号。 */
     val Power: ImageVector = icon("Power") {
         stroke(1.8f) {
             moveTo(6.6f, 6.4f)
@@ -511,7 +485,7 @@ object MetroIcons {
         stroke(1.8f) { poly(12f, 2.4f, 12f, 11f) }
     }
 
-    /** Document page (rail "all apps"). */
+    /** 文档页（轨道里的「所有应用」）。 */
     val Document: ImageVector = icon("Document") {
         stroke(1.5f) {
             poly(5f, 2.6f, 14.2f, 2.6f)
@@ -525,7 +499,7 @@ object MetroIcons {
         }
     }
 
-    /** Picture/"photos" placeholder used by tiles without a real asset. */
+    /** 图片占位符，用于没有真实素材的图块。 */
     val Photos: ImageVector = icon("Photos") {
         stroke(1.5f) {
             rect(2.6f, 4.6f, 21.4f, 19.4f)
@@ -536,7 +510,7 @@ object MetroIcons {
     }
 }
 
-/** 图标渲染入口：统一尺寸与着色。 */
+/** 图标渲染入口：与编辑器共用同一套尺寸与着色实现。 */
 @Composable
 fun MetroIcon(
     icon: ImageVector,
@@ -544,10 +518,11 @@ fun MetroIcon(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    Image(
-        painter = rememberVectorPainter(icon),
+    LumiIcon(
+        icon = icon,
         contentDescription = null,
-        modifier = modifier.size(size),
-        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier,
+        tint = tint,
+        size = size,
     )
 }

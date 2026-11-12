@@ -12,20 +12,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Which part of the current grid is being iterated, so animations know where to go. */
+/** 当前网格往哪个方向翻页，供动画判断滑动方向。 */
 enum class NavDirection { None, Forward, Back }
 
 /**
- * Screen state for the Metroversal reproduction.
+ * Metroversal 复刻界面的状态。
  *
- * Navigation is a real stack over a folder tree: descending into a folder keeps
- * every ancestor in the breadcrumb, Back and Forward walk the visited locations,
- * and the grid always shows the entries of the current location.
+ * 导航是文件夹树上的真实栈：进入文件夹时每一层祖先都留在面包屑里，
+ * 后退/前进沿访问过的位置行走，网格始终显示当前位置的条目。
  */
 @Stable
 class MetroState(private val scope: CoroutineScope) {
 
-    // ---- navigation ------------------------------------------------------
+    // ---- 导航 ------------------------------------------------------------
 
     var location by mutableStateOf(MetroData.initialLocation)
         private set
@@ -33,7 +32,7 @@ class MetroState(private val scope: CoroutineScope) {
     private var history = listOf(MetroData.initialLocation)
     private var historyIndex = 0
 
-    /** Drives the slide animation of the grid. */
+    /** 驱动网格滑动动画。 */
     var direction by mutableStateOf(NavDirection.None)
         private set
 
@@ -41,111 +40,97 @@ class MetroState(private val scope: CoroutineScope) {
     val canGoBack: Boolean get() = historyIndex > 0
     val canGoForward: Boolean get() = historyIndex < history.lastIndex
 
-    /** Descend into a folder. */
+    /** 进入文件夹；无法进入时说明原因。 */
     fun openTile(tile: MetroTile) {
-        if (!tile.isFolder) {
-            toast("${tile.name} is a file")
-            return
+        when {
+            !tile.isFolder -> toast("${tile.name} is a file")
+            tile.children.isEmpty() -> toast("${tile.name} is empty")
+            else -> push(MetroData.childLocation(location, tile), NavDirection.Forward)
         }
-        if (tile.children.isEmpty()) {
-            toast("${tile.name} is empty")
-            return
-        }
-        push(MetroData.childLocation(location, tile), NavDirection.Forward)
     }
 
-    /** Click a breadcrumb; the trailing crumb is the current folder so it is a no-op. */
+    /** 点击面包屑；最后一段就是当前文件夹，因此是空操作。 */
     fun navigateToCrumb(index: Int) {
-        if (index >= location.crumbs.lastIndex) return
-        push(MetroData.crumbLocation(location, index), NavDirection.Back)
-    }
-
-    /** Up button: leave the current folder. */
-    fun goUp() {
-        if (location.crumbs.size <= 1) {
-            toast("Already at the top")
-            return
+        if (index < location.crumbs.lastIndex) {
+            push(MetroData.crumbLocation(location, index), NavDirection.Back)
         }
-        push(MetroData.crumbLocation(location, location.crumbs.size - 2), NavDirection.Back)
     }
 
-    fun goBack() {
-        if (!canGoBack) return
-        historyIndex--
-        location = history[historyIndex]
-        direction = NavDirection.Back
-        selectedTile = null
+    /** 向上按钮：离开当前文件夹。 */
+    fun goUp() {
+        val crumbs = location.crumbs
+        if (crumbs.size <= 1) toast("Already at the top")
+        else push(MetroData.crumbLocation(location, crumbs.size - 2), NavDirection.Back)
     }
 
-    fun goForward() {
-        if (!canGoForward) return
-        historyIndex++
-        location = history[historyIndex]
-        direction = NavDirection.Forward
-        selectedTile = null
+    fun goBack() = stepHistory(-1)
+
+    fun goForward() = stepHistory(+1)
+
+    private fun stepHistory(delta: Int) {
+        val target = historyIndex + delta
+        if (target !in history.indices) return
+        historyIndex = target
+        settle(history[target], if (delta < 0) NavDirection.Back else NavDirection.Forward)
     }
 
-    private fun push(next: MetroLocation, dir: NavDirection) {
+    private fun push(next: MetroLocation, direction: NavDirection) {
         history = history.subList(0, historyIndex + 1) + next
         historyIndex = history.lastIndex
+        settle(next, direction)
+    }
+
+    private fun settle(next: MetroLocation, nextDirection: NavDirection) {
         location = next
-        direction = dir
+        direction = nextDirection
         selectedTile = null
     }
 
-    // ---- sidebar ---------------------------------------------------------
+    // ---- 侧栏 ------------------------------------------------------------
 
     var navIndex by mutableStateOf(MetroData.selectedNav)
 
     fun selectNav(index: Int) {
         navIndex = index
-        push(MetroData.rootFor(MetroData.navItems[index].first), NavDirection.Forward)
+        push(MetroData.rootFor(MetroData.navItems[index].label), NavDirection.Forward)
     }
 
-    /** Jump to a sidebar entry by its label; ignored when the label is unknown. */
+    /** 按名称跳到侧栏条目；名称为未知时忽略。 */
     fun selectNavByLabel(label: String) {
-        val index = MetroData.navItems.indexOfFirst { it.first == label }
-        if (index >= 0) selectNav(index)
+        MetroData.navIndexOf(label).takeIf { it >= 0 }?.let(::selectNav)
     }
 
-    // ---- sorting ---------------------------------------------------------
+    // ---- 排序 ------------------------------------------------------------
 
+    /**
+     * 复刻界面里的排序行只做展示：翻转时在 "Name" 与 "Date" 之间切换标签并
+     * 旋转箭头，网格仍保持文件夹本身的顺序。
+     */
     var sortAscending by mutableStateOf(true)
         private set
-    var sortAlphabetical by mutableStateOf(true)
-        private set
 
-    val sortLabel: String get() = if (sortAlphabetical) "Name" else "Date"
+    val sortLabel: String get() = if (sortAscending) "Name" else "Date"
 
     fun toggleSort() {
         sortAscending = !sortAscending
-        if (!sortAscending) sortAlphabetical = false else sortAlphabetical = true
     }
 
-    /** Entries of the current location, ordered per the sort row. */
-    val visibleTiles: List<MetroTile>
-        get() {
-            val entries = location.entries
-            val sorted = if (sortAlphabetical) entries else entries.reversed()
-            return if (sortAscending) sorted else sorted.reversed()
-        }
+    /** 当前位置的条目，保持文件夹本身的顺序。 */
+    val visibleTiles: List<MetroTile> get() = location.entries
 
-    // ---- selection -------------------------------------------------------
+    // ---- 选中 ------------------------------------------------------------
 
     var selectedTile by mutableStateOf<String?>(null)
 
-    // ---- chrome ----------------------------------------------------------
+    // ---- 外壳 ------------------------------------------------------------
 
-    /** Sidebar visibility, toggled by the hamburger button. */
+    /** 侧栏是否可见，由汉堡按钮切换。 */
     var navExpanded by mutableStateOf(true)
         private set
 
     fun toggleNav() {
         navExpanded = !navExpanded
     }
-
-    /** Pointer to the nav entry that should render as the active icon in rail mode. */
-    val activeNavLabel: String get() = MetroData.navItems[navIndex].first
 
     var bottomAction by mutableStateOf(MetroData.selectedBottom)
     var listView by mutableStateOf(false)
@@ -157,8 +142,7 @@ class MetroState(private val scope: CoroutineScope) {
     }
 
     fun cycleWallpaper() {
-        val all = MetroWallpaper.entries
-        wallpaper = all[(all.indexOf(wallpaper) + 1) % all.size]
+        wallpaper = wallpaper.next()
     }
 
     fun refresh() {
@@ -170,7 +154,7 @@ class MetroState(private val scope: CoroutineScope) {
         toast("New folder")
     }
 
-    // ---- transient feedback ---------------------------------------------
+    // ---- 瞬时反馈 --------------------------------------------------------
 
     var toastText by mutableStateOf<String?>(null)
         private set

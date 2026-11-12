@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -29,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.tetraploid.lumimultiplatform.ui.components.LumiCommand
@@ -50,12 +49,22 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.editor.CodeEditor
 import org.tetraploid.lumimultiplatform.ui.editor.FileListPanel
+import org.tetraploid.lumimultiplatform.ui.editor.LumiDocument
 import org.tetraploid.lumimultiplatform.ui.editor.LumiEditorState
+import org.tetraploid.lumimultiplatform.ui.editor.LumiToolchain
+import org.tetraploid.lumimultiplatform.ui.editor.LumiToolResult
 import org.tetraploid.lumimultiplatform.ui.editor.OutputPanel
 import org.tetraploid.lumimultiplatform.ui.editor.rememberLumiEditorState
 import org.tetraploid.lumimultiplatform.ui.icons.LumiIcons
 
 private enum class LayoutMode { Expanded, Medium, Compact }
+
+/** 由可用宽度选择布局。 */
+private fun layoutModeFor(width: Dp): LayoutMode = when {
+    width >= 1120.dp -> LayoutMode.Expanded
+    width >= 760.dp -> LayoutMode.Medium
+    else -> LayoutMode.Compact
+}
 
 @Composable
 fun EditorScreen(
@@ -77,45 +86,33 @@ private fun EditorContent(state: LumiEditorState) {
     val activeDocument = state.activeDocument
     val canRun = activeDocument != null && !state.isBusy
 
+    /**
+     * 编译与运行只差调用哪个工具链函数和动词，因此共用这一条启动管线：
+     * 后台执行、消费结果、结束时收起忙碌态。
+     */
+    val invoke: (verb: String, action: suspend LumiToolchain.(LumiDocument) -> LumiToolResult) -> Unit =
+        { verb, action ->
+            state.activeDocument?.takeIf { !state.isBusy }?.let { document ->
+                state.beginWork()
+                scope.launch {
+                    try {
+                        state.consume(state.toolchain.action(document), verb)
+                    } finally {
+                        state.endWork()
+                    }
+                }
+            }
+        }
+
+    val run: () -> Unit = { invoke("运行") { run(it.text, it.name) } }
+    val compile: () -> Unit = { invoke("编译") { compile(it.text, it.name) } }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.surface),
     ) {
-        val width = maxWidth
-        val mode = when {
-            width >= 1120.dp -> LayoutMode.Expanded
-            width >= 760.dp -> LayoutMode.Medium
-            else -> LayoutMode.Compact
-        }
-
-        val run: () -> Unit = {
-            val document = state.activeDocument
-            if (document != null && !state.isBusy) {
-                state.beginWork()
-                scope.launch {
-                    try {
-                        state.consume(state.toolchain.run(document.text, document.name), "运行")
-                    } finally {
-                        state.endWork()
-                    }
-                }
-            }
-        }
-
-        val compile: () -> Unit = {
-            val document = state.activeDocument
-            if (document != null && !state.isBusy) {
-                state.beginWork()
-                scope.launch {
-                    try {
-                        state.consume(state.toolchain.compile(document.text, document.name), "编译")
-                    } finally {
-                        state.endWork()
-                    }
-                }
-            }
-        }
+        val mode = layoutModeFor(maxWidth)
 
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             LumiCommandBar(
@@ -218,28 +215,20 @@ private fun EditorContent(state: LumiEditorState) {
             LumiDivider()
 
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (mode == LayoutMode.Expanded && state.isNavVisible) {
-                    FileListPanel(
-                        documents = state.documents,
-                        activeId = state.activeDocumentId,
-                        onSelect = { state.activeDocumentId = it },
-                        modifier = Modifier.width(dimens.navPaneWidth.dp),
-                    )
-                    LumiDivider(vertical = true)
-                } else if (mode == LayoutMode.Medium) {
-                    NavRail(
-                        state = state,
-                        expanded = state.isNavVisible,
-                    )
-                    LumiDivider(vertical = true)
-                    if (state.isNavVisible) {
-                        FileListPanel(
-                            documents = state.documents,
-                            activeId = state.activeDocumentId,
-                            onSelect = { state.activeDocumentId = it },
-                            modifier = Modifier.width(240.dp),
-                        )
+                // 宽屏停靠整个面板；中屏先给一条图标轨道，再按需展开面板。
+                when {
+                    mode == LayoutMode.Expanded && state.isNavVisible -> {
+                        state.DocumentPane(dimens.navPaneWidth.dp)
                         LumiDivider(vertical = true)
+                    }
+
+                    mode == LayoutMode.Medium -> {
+                        NavRail(state = state, expanded = state.isNavVisible)
+                        LumiDivider(vertical = true)
+                        if (state.isNavVisible) {
+                            state.DocumentPane(240.dp)
+                            LumiDivider(vertical = true)
+                        }
                     }
                 }
 
@@ -273,20 +262,33 @@ private fun EditorContent(state: LumiEditorState) {
                     .background(Color.Black.copy(alpha = 0.4f))
                     .clickable { state.isDrawerOpen = false },
             )
-            FileListPanel(
-                documents = state.documents,
-                activeId = state.activeDocumentId,
+            state.DocumentPane(
+                width = 280.dp,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
                 onSelect = {
                     state.activeDocumentId = it
                     state.isDrawerOpen = false
                 },
-                modifier = Modifier
-                    .width(280.dp)
-                    .fillMaxHeight()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
             )
         }
     }
+}
+
+/** 文档列表面板；选中行为可以由调用方接管。 */
+@Composable
+private fun LumiEditorState.DocumentPane(
+    width: Dp,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit = { activeDocumentId = it },
+) {
+    FileListPanel(
+        documents = documents,
+        activeId = activeDocumentId,
+        onSelect = onSelect,
+        modifier = modifier.width(width),
+    )
 }
 
 @Composable
