@@ -33,14 +33,11 @@ object MetroStartData {
     // 取自参考图的配色：蓝色主导整个屏幕，少数图块保留品牌色。全部为纯色填充。
 
     val AccentBlue = Color(0xFF7FC5FF)
-    val MidBlue = Color(0xFF4A9BD8)
     val DeepBlue = Color(0xFF0078D7)
-    val MutedBlue = Color(0xFF5C8FBF)
     val ExcelGreen = Color(0xFF39825A)
     val PptOrange = Color(0xFFDC6141)
     val NvidiaGreen = Color(0xFF76B900)
     val BilibiliPink = Color(0xFFD76789)
-    val TwitterBlue = Color(0xFF1DA1F2)
 
     // ---- 图块 -----------------------------------------------------------
 
@@ -53,28 +50,27 @@ object MetroStartData {
     )
     val nvidia = MetroStartTile(
         label = "NVIDIA", accent = NvidiaGreen,
-        action = MetroStartAction.Launch("NVIDIA Control Panel"), caption = "NVIDIA Control Pa...",
+        action = MetroStartAction.Launch("NVIDIA Control Panel"), caption = "NVIDIA Control",
     )
     val intel = MetroStartTile(
-        label = "Intel", accent = MutedBlue,
-        action = MetroStartAction.Launch("Intel Graphics"), caption = "英特尔® 显卡控制...",
+        label = "Intel", accent = AccentBlue,
+        action = MetroStartAction.Launch("Intel Graphics"), caption = "英特尔",
     )
 
-    val word = MetroStartTile(label = "Word", accent = DeepBlue)
+    val word = MetroStartTile(label = "Word", accent = AccentBlue)
     val excel = MetroStartTile(label = "Excel", accent = ExcelGreen)
     val powerpoint = MetroStartTile(label = "PowerPoint", accent = PptOrange)
-    val store = MetroStartTile(label = "Store", accent = MidBlue)
+    val store = MetroStartTile(label = "Store", accent = AccentBlue)
 
-    val twitter = MetroStartTile(label = "Twitter", accent = TwitterBlue)
+    val twitter = MetroStartTile(label = "Twitter", accent = AccentBlue)
     val bilibili = MetroStartTile(
         label = "哔哩哔哩动画", accent = BilibiliPink, caption = "哔哩哔哩动画",
     )
     val anime = MetroStartTile(
-        label = "番剧", accent = MutedBlue,
-        mosaic = listOf("thumb_01", "thumb_04", "thumb_17", "thumb_07"),
+        label = "番剧", accent = AccentBlue, caption = "相册",
     )
     val files = MetroStartTile(
-        label = "文件资源管理器", accent = MidBlue,
+        label = "文件资源管理器", accent = AccentBlue,
         action = MetroStartAction.OpenFiles(), icon = MetroIcons.Folder, caption = "文件",
     )
 }
