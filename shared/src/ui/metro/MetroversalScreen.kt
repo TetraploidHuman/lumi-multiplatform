@@ -209,8 +209,19 @@ private fun AcrylicNavPanel(
             },
     ) {
         Column(Modifier.fillMaxSize()) {
-            // 汉堡按钮现在住在标题栏最左侧，侧栏从第一条条目开始。
-            Spacer(Modifier.height(6.dp))
+            // 汉堡按钮在侧栏自己的顶部：它只影响侧栏，因此不属于横跨全宽的标题栏。
+            //
+            // 命中区域与导航条目里的图标一样限定在 48dp 方块内，
+            // 否则按钮会撑满整条侧栏宽度，悬停底色也铺成一整条。
+            Box(Modifier.fillMaxWidth().height(Metro.TitleHeight)) {
+                MetroCell(
+                    modifier = Modifier.size(Metro.NavRailWidth, Metro.TitleHeight),
+                    onClick = state::toggleNav,
+                ) {
+                    MetroIcon(MetroIcons.Menu, 13.dp, Metro.TextPrimary)
+                }
+            }
+
             MetroData.navItems.forEach { item ->
                 MetroNavRow(
                     label = item.label,
@@ -252,14 +263,6 @@ private fun CaptionBar(state: MetroState) {
             onClick = state::goBackPage,
         ) {
             MetroIcon(MetroIcons.Back, 14.dp, if (state.canGoBackPage) Metro.TextPrimary else Metro.TextMuted)
-        }
-
-        // 汉堡按钮切换侧栏的展开／收起。
-        MetroCell(
-            modifier = Modifier.size(48.dp, Metro.TitleHeight),
-            onClick = state::toggleNav,
-        ) {
-            MetroIcon(MetroIcons.Menu, 13.dp, Metro.TextPrimary)
         }
 
         WallpaperLabel(state)
