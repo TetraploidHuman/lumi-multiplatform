@@ -110,25 +110,31 @@ fun MetroversalScreen(
     }
 }
 
-/** 右侧内容区；按页面穷举，每一种页面各自决定自己的骨架。 */
+/** 右侧内容区：页面之间淡入淡出，与开始屏幕→浏览器那层过渡保持同一节奏。 */
 @Composable
 private fun PageContent(state: MetroState) {
-    when (state.page) {
-        MetroPage.Projects -> FolderPage(state)
+    AnimatedContent(
+        targetState = state.page,
+        transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(140))) },
+        label = "page",
+    ) { page ->
+        when (page) {
+            MetroPage.Projects -> FolderPage(state)
 
-        MetroPage.Editor -> MetroMessagePage(
-            title = "编辑器",
-            description = "Lumi 语言编辑器将从这里打开。当前示例工程位于「项目」页。",
-        )
+            MetroPage.Editor -> MetroMessagePage(
+                title = "编辑器",
+                description = "Lumi 语言编辑器将从这里打开。当前示例工程位于「项目」页。",
+            )
 
-        MetroPage.StartMenu -> MetroMessagePage(
-            title = "开始菜单",
-            description = "开始屏幕是应用的入口，右侧的图块布局在这里预览。",
-        )
+            MetroPage.StartMenu -> MetroMessagePage(
+                title = "开始菜单",
+                description = "开始屏幕是应用的入口，右侧的图块布局在这里预览。",
+            )
 
-        MetroPage.About -> AboutPage()
+            MetroPage.About -> AboutPage()
 
-        MetroPage.Settings -> MetroSettingsPane(state, Modifier.fillMaxSize())
+            MetroPage.Settings -> MetroSettingsPane(state, Modifier.fillMaxSize())
+        }
     }
 }
 
