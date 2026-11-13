@@ -264,17 +264,16 @@ private fun CommandIcon(button: MetroBarButton) {
 }
 
 /**
- * 命令栏左侧的页面标题：一个图标加一段文字。
+ * 命令栏左侧的页面标题：只有文字，没有图标。
  *
- * 与面包屑的区别是它不可点击——项目、编辑器这类页面没有层级可回溯，
- * 因此不该显示 `▸` 分隔符那种「路径」语义。
+ * 标题用比正文更大的一档字号（[Metro.PageTitle]），
+ * 这样它是这条工具条上的视觉起点，而不是和按钮抢注意力。
+ * 与面包屑的区别是它不可点击——项目、编辑器这类页面没有层级可回溯。
  */
 @Composable
-fun MetroBarTitle(icon: ImageVector, title: String) {
-    Spacer(Modifier.width(16.dp))
-    MetroIcon(icon, 16.dp, Metro.TextSecondary)
-    Spacer(Modifier.width(12.dp))
-    Text(title, style = Metro.BodyText, maxLines = 1)
+fun MetroBarTitle(title: String) {
+    Spacer(Modifier.width(20.dp))
+    Text(title, style = Metro.PageTitle, maxLines = 1)
 }
 
 /** 面包屑整条：段与段之间用右箭头分隔，最后一段为当前目录。 */

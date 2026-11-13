@@ -5,7 +5,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,7 +42,6 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
     // 编辑器的命令面是「编辑当前文件」：新建、保存、运行，以及跳转搜索。
     MetroPageScaffold(
         title = MetroPage.Editor.title,
-        icon = MetroIcons.FileCode,
         modifier = modifier,
         buttons = listOf(
             MetroBarButton(
@@ -240,11 +238,12 @@ private fun EditorBottomBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左侧：三个面板，选中的一项保持实心底色。
+        // 三个按钮等宽：中文标签长度不一，靠固定宽度而不是文字内边距定尺寸，
+        // 否则「源码」「语法树」「字节码」会呈现三种宽度。
         EditorPanel.entries.forEach { entry ->
             MetroCell(
-                modifier = Modifier.fillMaxHeight(),
+                modifier = Modifier.width(Metro.EditorPanelTabWidth).fillMaxHeight(),
                 background = Metro.selectedBackground(entry == panel, Metro.BarItemSelected),
-                contentPadding = PaddingValues(horizontal = 24.dp),
                 onClick = { onSelectPanel(entry) },
             ) {
                 Text(entry.label, style = Metro.BarText, maxLines = 1)

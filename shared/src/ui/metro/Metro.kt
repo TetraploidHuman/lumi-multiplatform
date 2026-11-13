@@ -99,6 +99,9 @@ object Metro {
     /** 命令栏图标按钮宽度；按钮本身占满栏高。 */
     val CommandButtonWidth = 56.dp
 
+    /** 编辑器底部面板按钮宽度；三个标签因此等宽。 */
+    val EditorPanelTabWidth = 96.dp
+
     /** 命令栏按钮之间的水平间距（参考图节距 56 + 12 = 68dp）。 */
     val CommandButtonGap = 6.dp
 
@@ -135,6 +138,9 @@ object Metro {
     /** 正文：命令栏、设置行、说明文字共用的 14sp 常规字。 */
     val BodyText = TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
     val BodyMuted = BodyText.copy(color = TextMuted)
+
+    /** 页面标题：比正文大一档，是命令栏上的视觉起点。 */
+    val PageTitle = TextStyle(fontFamily = sans, fontSize = 18.sp, color = TextPrimary)
 
     val TileLabel = TextStyle(
         fontFamily = sans,

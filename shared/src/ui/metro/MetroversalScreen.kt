@@ -161,7 +161,6 @@ private fun PageContent(state: MetroState) {
 private fun ProjectListPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.Projects.title,
-        icon = MetroIcons.Folder,
         buttons = listOf(
             MetroBarButton(MetroIcons.Plus, 15.dp, onClick = state::openNewProjectDialog),
             MetroBarButton(
@@ -226,7 +225,6 @@ private fun NewProjectDialog(state: MetroState) {
 private fun StartMenuPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.StartMenu.title,
-        icon = MetroIcons.Monitor,
         buttons = listOf(
             MetroBarButton(MetroIcons.Lightning, 15.dp) { state.placeholder("高效工作") },
             MetroBarButton(MetroIcons.ImageView, 16.dp) { state.placeholder("浏览") },
@@ -258,7 +256,6 @@ private fun StartMenuPage(state: MetroState) {
 private fun AboutPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.About.title,
-        icon = MetroIcons.Computer,
         buttons = listOf(
             MetroBarButton(MetroIcons.FileText, 16.dp) { state.placeholder("文档") },
             MetroBarButton(MetroIcons.Network, 16.dp) { state.placeholder("仓库") },
@@ -293,7 +290,6 @@ private fun AboutPage(state: MetroState) {
 private fun SettingsPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.Settings.title,
-        icon = MetroIcons.Settings,
         buttons = listOf(
             MetroBarButton(MetroIcons.Refresh, 17.dp) { state.placeholder("恢复默认设置") },
             MetroBarButton(MetroIcons.Sort, 18.dp, dividerBefore = true) { state.placeholder("重置排序") },
@@ -348,7 +344,8 @@ private fun AcrylicNavPanel(
                 )
             }
 
-            // 设置固定在面板最下方：它不属于文件层级，用弹簧把上面的列表撑开。
+            // 设置固定在面板最下方：它不属于页面列表，用弹簧把上面的列表撑开。
+            // 条目本身贴住面板底边，因此不再留尾部间距。
             Spacer(Modifier.weight(1f))
             MetroNavRow(
                 label = MetroData.settingsNav.label,
@@ -357,7 +354,6 @@ private fun AcrylicNavPanel(
                 collapse = collapse,
                 onClick = { state.openPage(MetroPage.Settings) },
             )
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
