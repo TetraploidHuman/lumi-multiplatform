@@ -3,13 +3,14 @@ package org.tetraploid.lumimultiplatform.ui.editor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,19 +23,16 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -42,11 +40,11 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 
-/** 代码文本左侧的统一内边距；行号槽与文本都用它对齐。 */
-private val TextPaddingStart = 12.dp
+/** 代码区左侧内边距。 */
+private val CodePaddingStart = 12.dp
 
-/** 行号与代码之间的间距。 */
-private val GutterGap = 10.dp
+/** 代码区顶部内边距；行号 Canvas 与文本域必须用同一个值。 */
+private val CodePaddingTop = 10.dp
 
 /**
  * 可编辑的代码区：左侧行号槽 + 右侧真正的文本输入。
@@ -85,6 +83,17 @@ fun CodeEditor(
     var lineHeightPx by remember { mutableFloatStateOf(with(density) { 20.dp.toPx() }) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
+    /**
+     * 第 [line]（0 基）行的顶部坐标。
+     *
+     * 这是行号、高亮条与代码行共用的**唯一**纵向事实来源：
+     * 布局就绪时直接问它，未就绪时按行高推算。
+     */
+    fun lineTop(line: Int): Float =
+        layout?.takeIf { it.lineCount > 0 }
+            ?.let { it.getLineTop(line.coerceIn(0, it.lineCount - 1)) }
+            ?: (line * lineHeightPx)
+
     // 光标行（从 1 开始）：数一遍光标之前有几个换行。
     val caretLine = remember(value.selection, value.text) {
         value.text.take(value.selection.end.coerceIn(0, value.text.length)).count { it == '\n' } + 1
@@ -93,112 +102,104 @@ fun CodeEditor(
     val gutterDigits = lineCount.toString().length.coerceAtLeast(2)
     val gutterWidth: Dp = (dimens.gutterWidth + (gutterDigits - 2) * 8).dp
 
-    // 选中行的纵向位置：优先取文本布局的真实行框，取不到时按实测行高推算。
-    val activeTop = layout?.let { result ->
-        val index = (caretLine - 1).coerceIn(0, (result.lineCount - 1).coerceAtLeast(0))
-        result.getLineTop(index)
-    } ?: ((caretLine - 1) * lineHeightPx)
-
     // 高亮条的动画位置：只在相邻行之间滑动，跨越大段距离时直接吸附，
     // 避免一次跳几百行时看到一条飞速掠过的条。
-    val highlightTop = remember { Animatable(activeTop) }
+    val highlightTop = remember { Animatable(0f) }
     var highlightHeight by remember { mutableFloatStateOf(lineHeightPx) }
-    LaunchedEffect(activeTop, lineHeightPx) {
+    LaunchedEffect(layout, caretLine, lineHeightPx) {
+        val target = lineTop(caretLine - 1)
         highlightHeight = lineHeightPx
-        val delta = abs(activeTop - highlightTop.value)
+        val delta = abs(target - highlightTop.value)
         if (delta > lineHeightPx * 8f) {
-            highlightTop.snapTo(activeTop)
+            highlightTop.snapTo(target)
         } else {
-            highlightTop.animateTo(activeTop, tween(140, easing = FastOutSlowInEasing))
+            highlightTop.animateTo(target, tween(140, easing = FastOutSlowInEasing))
         }
     }
 
     val verticalScrollState = rememberScrollState()
     val horizontalScrollState = rememberScrollState()
 
-    // 行号整列渲染成一个 AnnotatedString，而不是每行一个 BasicText。
-    //
-    // 之前每行单独一个 BasicText，与文本域是两条不同的测量路径，
-    // 行高算出来不一致，于是行号与代码整体错位。
-    // 合成一段文本后，字体、行高、对齐全部由同一次排版决定，天然对齐。
-    // 当前行的强调色通过逐段样式给出，效果与逐行渲染相同。
-    val gutterText = remember(lineCount, caretLine, colors) {
-        buildAnnotatedString {
-            repeat(lineCount) { index ->
-                if (index > 0) append('\n')
-                withStyle(
-                    SpanStyle(
-                        color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
-                    ),
-                ) {
-                    append((index + 1).toString())
-                }
-            }
-        }
-    }
+    // 行号不用组合式文本排版，而是在 Canvas 上逐行 drawText：
+    // 纵向坐标直接取自 lineTop()，与代码行共用同一份几何数据。
+    val gutterMeasurer = rememberTextMeasurer()
 
     Row(modifier.fillMaxSize().background(colors.editorBackground)) {
-        // 行号槽：只显示，不可交互。纵向滚动与代码共享，因此永远同步。
-        // 顶部内边距必须与文本域完全相同（TextPaddingStart），
-        // 否则整列会系统性偏移一个 padding 的高度。
-        Column(
+        // 行号槽：用 Canvas 逐行 drawText，纵坐标取自行布局（lineTop），
+        // 与代码行完全同源，因此不可能错开。
+        Canvas(
             modifier = Modifier
                 .width(gutterWidth)
                 .fillMaxHeight()
                 .background(colors.gutterBackground)
                 .verticalScroll(verticalScrollState)
-                .padding(top = TextPaddingStart),
-            horizontalAlignment = Alignment.End,
+                .padding(top = CodePaddingTop),
         ) {
-            androidx.compose.foundation.text.BasicText(
-                text = gutterText,
-                style = textStyle,
-                maxLines = Int.MAX_VALUE,
-                modifier = Modifier.padding(end = GutterGap),
-            )
+            val padEnd = 10.dp.toPx()
+            val measurer = gutterMeasurer
+            for (index in 0 until lineCount) {
+                val label = measurer.measure(
+                    AnnotatedString((index + 1).toString()),
+                    textStyle.copy(
+                        // 当前行用强调色，其余用弱化的三级文字色。
+                        color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
+                    ),
+                )
+                drawText(
+                    textLayoutResult = label,
+                    topLeft = Offset(size.width - padEnd - label.size.width, lineTop(index)),
+                )
+            }
         }
 
-        // 文本域：自己处理换行与滚动，高亮由 visualTransformation 叠加。
-        // 选中行底色画在它背后，用 drawBehind 只读动画值，因此换行时不触发重组。
-        BasicTextField(
-            value = value,
-            onValueChange = { updated ->
-                onValueChange(updated)
-                val before = updated.text.take(updated.selection.end.coerceIn(0, updated.text.length))
-                val line = before.count { it == '\n' } + 1
-                val column = before.length - before.lastIndexOf('\n')
-                onCursorChange(line, column)
-            },
-            textStyle = textStyle.copy(color = colors.syntax.plain),
-            cursorBrush = SolidColor(colors.caret),
-            visualTransformation = LumiVisualTransformation(rules, colors),
-            onTextLayout = { result ->
-                layout = result
-                // 实测行高：第二行与第一行的 top 之差就是真实行距。
-                val measured = when {
-                    result.lineCount >= 2 -> result.getLineTop(1) - result.getLineTop(0)
-                    result.lineCount == 1 -> result.getLineBottom(0) - result.getLineTop(0)
-                    else -> 0f
-                }
-                if (measured > 1f && abs(measured - lineHeightPx) > 0.01f) {
-                    lineHeightPx = measured
-                }
-            },
-            modifier = Modifier
+        // 文本域：行坐标的唯一权威来源。
+        Box(
+            Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .verticalScroll(verticalScrollState)
-                .horizontalScroll(horizontalScrollState)
-                .drawBehind {
-                    // 选中行底色：位置来自动画值，因此换行时平滑移动。
-                    drawRect(
-                        color = colors.currentLine,
-                        topLeft = Offset(0f, highlightTop.value),
-                        size = Size(size.width, highlightHeight),
+                .horizontalScroll(horizontalScrollState),
+        ) {
+            // 选中行底色：画在文本域下方，位置取自同一个 lineTop。
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    color = colors.currentLine,
+                    topLeft = Offset(0f, highlightTop.value + CodePaddingTop.toPx()),
+                    size = Size(size.width, highlightHeight),
+                )
+            }
+
+            BasicTextField(
+                value = value,
+                onValueChange = { updated ->
+                    onValueChange(updated)
+                    val before = updated.text.take(
+                        updated.selection.end.coerceIn(0, updated.text.length),
                     )
-                }
-                .padding(start = TextPaddingStart, top = TextPaddingStart, end = 32.dp),
-        )
+                    val line = before.count { it == '\n' } + 1
+                    val column = before.length - before.lastIndexOf('\n')
+                    onCursorChange(line, column)
+                },
+                textStyle = textStyle.copy(color = colors.syntax.plain),
+                cursorBrush = SolidColor(colors.caret),
+                visualTransformation = LumiVisualTransformation(rules, colors),
+                onTextLayout = { result ->
+                    layout = result
+                    // 实测行高：第二行与第一行的顶部之差就是真实行距。
+                    val measured = when {
+                        result.lineCount >= 2 -> result.getLineTop(1) - result.getLineTop(0)
+                        result.lineCount == 1 -> result.getLineBottom(0) - result.getLineTop(0)
+                        else -> 0f
+                    }
+                    if (measured > 1f && abs(measured - lineHeightPx) > 0.01f) {
+                        lineHeightPx = measured
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = CodePaddingStart, top = CodePaddingTop, end = 32.dp),
+            )
+        }
     }
 }
 
