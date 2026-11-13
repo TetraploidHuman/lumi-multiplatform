@@ -266,14 +266,31 @@ private fun CommandIcon(button: MetroBarButton) {
 /**
  * 命令栏左侧的页面标题：只有文字，没有图标。
  *
- * 标题用比正文更大的一档字号（[Metro.PageTitle]），
- * 这样它是这条工具条上的视觉起点，而不是和按钮抢注意力。
+ * [subtitle] 与标题**并列**呈现，同一档字号、同一种颜色——
+ * 它并不是副标题，而是标题的一部分（例如「编辑器 · Lumi」）。
+ * 两者之间用一个弱化的间隔符分开，靠留白与间隔符而不是字号差来分组。
+ *
  * 与面包屑的区别是它不可点击——项目、编辑器这类页面没有层级可回溯。
  */
 @Composable
-fun MetroBarTitle(title: String) {
+fun MetroBarTitle(title: String, subtitle: String? = null) {
     Spacer(Modifier.width(20.dp))
     Text(title, style = Metro.PageTitle, maxLines = 1)
+    if (subtitle != null) {
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "·",
+            style = Metro.PageTitle.copy(color = Metro.TextMuted),
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = subtitle,
+            style = Metro.PageTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** 面包屑整条：段与段之间用右箭头分隔，最后一段为当前目录。 */

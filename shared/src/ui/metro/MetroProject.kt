@@ -1,5 +1,8 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -32,11 +35,25 @@ data class MetroProject(
  * 项目里的一个文件。
  *
  * 项目只有一层，因此 [name] 就是标签页上显示的全部信息，不需要目录。
+ * [source] 是可变状态：编辑器直接在它上面输入，因此文件本身是「活」的，
+ * 而不是每次编辑都重建整棵树。
  */
-data class MetroProjectFile(
+class MetroProjectFile(
     val name: String,
-    val source: String = "",
+    initialSource: String = "",
 ) {
+    var source by mutableStateOf(initialSource)
+
+    /** 最后一次保存时的内容，用来判断是否有未保存改动。 */
+    private var savedSource by mutableStateOf(initialSource)
+
+    /** 是否有未保存的改动。 */
+    val isDirty: Boolean get() = source != savedSource
+
+    fun markSaved() {
+        savedSource = source
+    }
+
     /** 扩展名，状态栏用它显示文件类型。 */
     val extension: String get() = name.substringAfterLast('.', missingDelimiterValue = "")
 }

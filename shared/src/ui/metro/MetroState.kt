@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.tetraploid.lumimultiplatform.ProjectStorage
 
 /** 当前网格往哪个方向翻页，供动画判断滑动方向。 */
 enum class NavDirection { None, Forward, Back }
@@ -195,6 +196,52 @@ class MetroState(private val scope: CoroutineScope) {
     val activeFile: MetroProjectFile?
         get() = projectFiles.firstOrNull { it.name == activeFileId } ?: projectFiles.firstOrNull()
 
+    /**
+     * 编辑当前文件的内容。
+     *
+     * 每次改动都立刻落盘：数据量很小（几份源码），
+     * 这样即使直接关掉窗口也不会丢失，不需要额外的「保存」动作才能持久化。
+     * 文件自己的 [MetroProjectFile.isDirty] 仍然记录「是否保存过」，
+     * 供状态栏与关闭提示使用。
+     */
+    fun updateActiveSource(text: String) {
+        val file = activeFile ?: return
+        file.source = text
+        persistActiveFile()
+    }
+
+    /** 把当前文件写进平台存储。 */
+    fun saveActiveFile() {
+        val file = activeFile ?: return
+        persistActiveFile()
+        file.markSaved()
+        toast("已保存 ${file.name}")
+    }
+
+    private fun persistActiveFile() {
+        val project = recentProject ?: return
+        val file = activeFile ?: return
+        ProjectStorage.write(storageKey(project.name, file.name), file.source)
+    }
+
+    /** 存储键：项目名 + 文件名，两个项目里的同名文件不会互相覆盖。 */
+    private fun storageKey(project: String, file: String): String = "$project/$file"
+
+    /**
+     * 打开项目时把之前保存过的内容读回来。
+     *
+     * 只在进入项目时做一次：之后内存里的状态就是权威副本，
+     * 每次编辑再写回去。
+     */
+    private fun restoreSavedSources(project: MetroProject) {
+        project.files.forEach { file ->
+            ProjectStorage.read(storageKey(project.name, file.name))?.let { saved ->
+                file.source = saved
+                file.markSaved()
+            }
+        }
+    }
+
     // ---- 编辑器的面板与光标 ----------------------------------------------
 
     /**
@@ -231,6 +278,8 @@ class MetroState(private val scope: CoroutineScope) {
     fun enterProject(project: MetroProject) {
         lastOpenedProject = project.name
         activeFileId = project.files.firstOrNull()?.name
+        // 先把上次会话保存过的内容读回来，再进入编辑器。
+        restoreSavedSources(project)
         openPage(MetroPage.Editor)
     }
 

@@ -16,11 +16,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
@@ -40,8 +48,10 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
     val active = state.activeFile
 
     // 编辑器的命令面是「编辑当前文件」：新建、保存、运行，以及跳转搜索。
+    // 正在编辑哪个项目写在标题右侧，标签条因此只留文件名。
     MetroPageScaffold(
         title = MetroPage.Editor.title,
+        subtitle = project?.name,
         modifier = modifier,
         buttons = listOf(
             MetroBarButton(
@@ -54,7 +64,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
                 icon = LumiIcons.Save,
                 size = 16.dp,
                 enabled = active != null,
-                onClick = { state.placeholder("保存文件") },
+                onClick = state::saveActiveFile,
             ),
             MetroBarButton(
                 icon = LumiIcons.Run,
@@ -72,14 +82,14 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
         }
 
         FileTabStrip(
-            projectName = project.name,
             files = files,
             activeName = state.activeFile?.name,
             onSelect = state::selectFile,
         )
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Metro.Divider.copy(alpha = 0.4f)))
 
         // 编辑区：按面板切换渲染方式。
+        // 标签栏与代码区之间不画分割线：选中标签用代码区底色，
+        // 两者连成一片，用户自然看出「这个标签对应下面这块代码」。
         if (active != null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EditorPanelContent(state, active)
@@ -96,6 +106,37 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
 }
 
 /**
+ * 可编辑的源码面板。
+ *
+ * [TextFieldValue] 需要是「受控」的：文件内容变了（切换标签、恢复已保存内容）
+ * 就要重置文本域，但用户打字时不能重置，否则光标会跳到行首。
+ * 因此用 `remember(file)` 记住每个文件自己的编辑状态，只在文件身份变化时重建。
+ */
+@Composable
+private fun EditableSource(state: MetroState, file: MetroProjectFile) {
+    var value: TextFieldValue by remember(file.name) {
+        mutableStateOf(TextFieldValue(file.source, selection = TextRange(0)))
+    }
+
+    // 文件内容被外部改动（切换到该标签前从磁盘恢复）时同步进来。
+    LaunchedEffect(file.source) {
+        if (value.text != file.source) {
+            value = value.copy(text = file.source, selection = TextRange(file.source.length))
+        }
+    }
+
+    CodeEditor(
+        value = value,
+        onValueChange = { updated ->
+            value = updated
+            state.updateActiveSource(updated.text)
+        },
+        modifier = Modifier.fillMaxSize(),
+        onCursorChange = state::moveCursor,
+    )
+}
+
+/**
  * 编辑区内容：源码、语法树或字节码。
  *
  * 三者是同一份文件的不同呈现，因此共用同一块区域，切换时只换渲染。
@@ -104,11 +145,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
 @Composable
 private fun EditorPanelContent(state: MetroState, file: MetroProjectFile) {
     when (state.editorPanel) {
-        EditorPanel.Source -> CodeEditor(
-            source = file.source,
-            modifier = Modifier.fillMaxSize(),
-            onCursorMove = state::moveCursor,
-        )
+        EditorPanel.Source -> EditableSource(state, file)
 
         EditorPanel.SyntaxTree -> PanelPlaceholder(
             title = "语法树",
@@ -142,10 +179,11 @@ private fun PanelPlaceholder(title: String, detail: String) {
  *
  * 与 IDE 一样：每个标签显示文件名，选中项用内容区底色并加一条强调色下划线，
  * 未选中项用工具条底色。标签多了以后横向滚动。
+ *
+ * 项目名不在这里重复——它已经写在标题栏上。
  */
 @Composable
 private fun FileTabStrip(
-    projectName: String,
     files: List<MetroProjectFile>,
     activeName: String?,
     onSelect: (String) -> Unit,
@@ -158,19 +196,11 @@ private fun FileTabStrip(
             .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 项目名当作最左侧的分组标题，说明这些标签属于哪个项目。
-        Text(
-            text = projectName,
-            style = Metro.BodyText.copy(color = Metro.TextMuted),
-            modifier = Modifier.padding(start = 16.dp, end = 12.dp),
-            maxLines = 1,
-        )
-        Box(Modifier.width(1.dp).height(20.dp).background(Metro.Divider.copy(alpha = 0.4f)))
-
         files.forEach { file ->
             FileTab(
                 name = file.name,
                 selected = file.name == activeName,
+                dirty = file.isDirty,
                 onClick = { onSelect(file.name) },
             )
         }
@@ -182,12 +212,16 @@ private fun FileTabStrip(
 private fun FileTab(
     name: String,
     selected: Boolean,
+    dirty: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = LocalLumiColors.current
     val interaction = rememberInteractionState()
-    val background = if (selected) Metro.ContentBg else interaction.selectionBackground(
+    // 选中标签用代码区的底色：两者连成一片，标签与它下面的代码因此有了对应关系。
+    val selectedBackground = colors.editorBackground
+    val background = if (selected) selectedBackground else interaction.selectionBackground(
         selected = false,
-        selectedColor = Metro.ContentBg,
+        selectedColor = selectedBackground,
         hoverColor = Metro.HoverWash,
     )
 
@@ -199,9 +233,10 @@ private fun FileTab(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = name,
+            // 有未保存改动时在文件名后加一个星号，与桌面 IDE 的约定一致。
+            text = if (dirty) "$name *" else name,
             style = Metro.BodyText.copy(
-                color = if (selected) Metro.TextPrimary else Metro.TextSecondary,
+                color = if (selected) colors.textPrimary else colors.textSecondary,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
