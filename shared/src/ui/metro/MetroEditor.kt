@@ -25,6 +25,7 @@ import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
 import org.tetraploid.lumimultiplatform.ui.editor.CodeEditor
+import org.tetraploid.lumimultiplatform.ui.icons.LumiIcons
 
 /**
  * 编辑器页：顶部是当前项目的文件标签页，下方是代码编辑区。
@@ -36,11 +37,39 @@ import org.tetraploid.lumimultiplatform.ui.editor.CodeEditor
 fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
     val project = state.recentProject
     val files = state.projectFiles
+    val active = state.activeFile
 
-    Column(modifier.fillMaxSize().background(Metro.ContentBg)) {
+    // 编辑器的命令面是「编辑当前文件」：新建、保存、运行，以及跳转搜索。
+    MetroPageScaffold(
+        title = MetroPage.Editor.title,
+        icon = MetroIcons.FileCode,
+        modifier = modifier,
+        buttons = listOf(
+            MetroBarButton(
+                icon = MetroIcons.Plus,
+                size = 15.dp,
+                enabled = project != null,
+                onClick = { state.placeholder("新建文件") },
+            ),
+            MetroBarButton(
+                icon = LumiIcons.Save,
+                size = 16.dp,
+                enabled = active != null,
+                onClick = { state.placeholder("保存文件") },
+            ),
+            MetroBarButton(
+                icon = LumiIcons.Run,
+                size = 15.dp,
+                enabled = active != null,
+                dividerBefore = true,
+                onClick = { state.placeholder("运行") },
+            ),
+            MetroBarButton(MetroIcons.Search, 18.dp) { state.placeholder("在文件中搜索") },
+        ),
+    ) {
         if (project == null || files.isEmpty()) {
             EditorEmptyState(project)
-            return@Column
+            return@MetroPageScaffold
         }
 
         FileTabStrip(
@@ -52,7 +81,6 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Metro.Divider.copy(alpha = 0.4f)))
 
         // 编辑区：CodeEditor 自己带行号槽与等宽字体，这里只负责占位。
-        val active = state.activeFile
         if (active != null) {
             CodeEditor(
                 source = active.source,

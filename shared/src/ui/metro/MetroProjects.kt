@@ -34,6 +34,9 @@ private val ProjectCardHeight = 148.dp
 /** 卡片之间的间距；横向与纵向都用它，重排时行列节距一致。 */
 private val ProjectCardGap = 12.dp
 
+/** 网格与上方命令栏之间的间距，避免卡片贴着外壳。 */
+private val ProjectGridTopGap = 16.dp
+
 /**
  * 「项目」页：以卡片展示仓库，而不是文件夹网格。
  *
@@ -54,17 +57,20 @@ fun MetroProjectGrid(
             .toInt().coerceAtLeast(1)
 
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            MetroReflowGrid(
-                items = projects,
-                key = { it.name },
-                columns = columns,
-                cellWidth = ProjectCardWidth,
-                // 单元格高度多留一个间距，卡片之间因此有纵向呼吸。
-                cellHeight = ProjectCardHeight + ProjectCardGap,
-                leading = Metro.GridLeft,
-                gap = ProjectCardGap,
-            ) { project ->
-                ProjectCard(project = project, onClick = { onOpen(project) })
+            // 顶部留出与命令栏的呼吸：卡片不该贴着上边缘。
+            Box(Modifier.padding(top = ProjectGridTopGap)) {
+                MetroReflowGrid(
+                    items = projects,
+                    key = { it.name },
+                    columns = columns,
+                    cellWidth = ProjectCardWidth,
+                    // 单元格高度多留一个间距，卡片之间因此有纵向呼吸。
+                    cellHeight = ProjectCardHeight + ProjectCardGap,
+                    leading = Metro.GridLeft,
+                    gap = ProjectCardGap,
+                ) { project ->
+                    ProjectCard(project = project, onClick = { onOpen(project) })
+                }
             }
         }
     }

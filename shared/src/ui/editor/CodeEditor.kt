@@ -105,7 +105,10 @@ fun CodeEditor(
                             ) {
                                 BasicText(
                                     text = highlighted[index],
-                                    style = typography.mono,
+                                    // mono 只描述字体；颜色必须显式给出，
+                                    // 否则未被子句法规则覆盖的代码会用 BasicText 的默认黑，
+                                    // 在深色背景上完全看不见。
+                                    style = typography.mono.copy(color = colors.syntax.plain),
                                     softWrap = false,
                                     overflow = TextOverflow.Visible,
                                     maxLines = 1,

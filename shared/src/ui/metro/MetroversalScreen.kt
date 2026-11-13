@@ -140,53 +140,46 @@ private fun PageContent(state: MetroState) {
         label = "page",
     ) { page ->
         when (page) {
-            MetroPage.Projects -> ProjectListPage(state, page)
-
+            MetroPage.Projects -> ProjectListPage(state)
             MetroPage.Editor -> MetroEditorPane(state)
-
-            MetroPage.StartMenu -> MetroMessagePage(
-                title = "开始菜单",
-                description = "开始屏幕是应用的入口，右侧的图块布局在这里预览。",
-            )
-
-            MetroPage.About -> AboutPage()
-
-            MetroPage.Settings -> MetroSettingsPane(state, Modifier.fillMaxSize())
+            MetroPage.StartMenu -> StartMenuPage(state)
+            MetroPage.About -> AboutPage(state)
+            MetroPage.Settings -> SettingsPage(state)
         }
     }
 }
 
-/** 项目卡片列表：项目的入口，进入后才是文件树。 */
+// ------------------------------------------------------------------ 各页面
+
+/**
+ * 项目页：卡片列表 + 「新建项目」对话框。
+ *
+ * 这一页的命令面是「项目」本身：新建、排序、切换视图。刷新在这里没有意义
+ * （数据是内存里的），因此不放刷新。
+ */
 @Composable
-private fun ProjectListPage(state: MetroState, page: MetroPage) {
-    Column(Modifier.fillMaxSize()) {
-        // 列表层没有面包屑，命令栏只保留刷新、新建与搜索这类不依赖层级的功能。
-        // 右上角的「＋」在这里就是「新建项目」，点开弹出命名对话框。
-        MetroCommandBar(
-            crumbs = listOf(MetroPage.Projects.title),
-            onCrumb = {},
-            onRefresh = state::refresh,
-            onNew = state::openNewProjectDialog,
-            onUp = {},
-            canGoUp = false,
-            onSearch = { state.placeholder("搜索") },
-            onMore = { state.placeholder("更多") },
-        )
+private fun ProjectListPage(state: MetroState) {
+    MetroPageScaffold(
+        title = MetroPage.Projects.title,
+        icon = MetroIcons.Folder,
+        buttons = listOf(
+            MetroBarButton(MetroIcons.Plus, 15.dp, onClick = state::openNewProjectDialog),
+            MetroBarButton(
+                icon = MetroIcons.Sort,
+                size = 18.dp,
+                dividerBefore = true,
+                onClick = { state.placeholder("按名称排序") },
+            ),
+            MetroBarButton(MetroIcons.ListView, 16.dp) { state.placeholder("列表视图") },
+            MetroBarButton(MetroIcons.Search, 18.dp) { state.placeholder("搜索项目") },
+        ),
+    ) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             MetroProjectGrid(
                 projects = state.projectCards,
                 onOpen = state::enterProject,
             )
         }
-        MetroBottomBar(
-            actions = MetroData.bottomActions,
-            selectedAction = state.bottomAction,
-            itemCount = state.projectCards.size,
-            listView = false,
-            onAction = state::selectBottomAction,
-            onToggleView = { state.placeholder("视图") },
-            onCollapse = { state.placeholder("收起") },
-        )
     }
 
     if (state.newProjectOpen) {
@@ -224,29 +217,89 @@ private fun NewProjectDialog(state: MetroState) {
     }
 }
 
-/** 尚未实现的页面：一行标题加一句说明，保持与其余页面相同的内边距。 */
+/**
+ * 开始菜单页：开始屏幕的图块布局预览。
+ *
+ * 命令面是「打开哪个开始屏幕分组」，因此给的是切换分组与刷新预览。
+ */
 @Composable
-private fun MetroMessagePage(title: String, description: String) {
-    Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp)) {
-        Text(title, style = Metro.StartGroupTitle)
-        Spacer(Modifier.height(6.dp))
-        Text(description, style = Metro.BodyText.copy(color = Metro.TextMuted))
+private fun StartMenuPage(state: MetroState) {
+    MetroPageScaffold(
+        title = MetroPage.StartMenu.title,
+        icon = MetroIcons.Monitor,
+        buttons = listOf(
+            MetroBarButton(MetroIcons.Lightning, 15.dp) { state.placeholder("高效工作") },
+            MetroBarButton(MetroIcons.ImageView, 16.dp) { state.placeholder("浏览") },
+            MetroBarButton(MetroIcons.Refresh, 17.dp, dividerBefore = true, onClick = state::refresh),
+        ),
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(start = 24.dp, top = 16.dp, end = 24.dp),
+        ) {
+            Text("开始屏幕", style = Metro.StartGroupTitle)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "开始屏幕是应用的入口，右侧的图块布局在这里预览。",
+                style = Metro.BodyText.copy(color = Metro.TextMuted),
+            )
+        }
     }
 }
 
-/** 关于页：一行版本信息与项目说明。 */
+/**
+ * 关于页：版本与项目说明。
+ *
+ * 命令面是「了解这个应用」：文档、仓库、以及反馈入口。
+ */
 @Composable
-private fun AboutPage() {
-    Column(Modifier.fillMaxSize().padding(start = 24.dp, top = 16.dp, end = 24.dp)) {
-        Text("Lumi Multiplatform", style = Metro.StartGroupTitle)
-        Spacer(Modifier.height(6.dp))
-        Text("版本 0.1 · Compose Multiplatform", style = Metro.BodyText.copy(color = Metro.TextMuted))
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "一个用 Kotlin 与 Compose 复刻的 Windows 10 Mobile 风格界面，" +
-                "包含开始屏幕、文件浏览器与 Lumi 语言编辑器。",
-            style = Metro.BodyText.copy(color = Metro.TextSecondary),
-        )
+private fun AboutPage(state: MetroState) {
+    MetroPageScaffold(
+        title = MetroPage.About.title,
+        icon = MetroIcons.Computer,
+        buttons = listOf(
+            MetroBarButton(MetroIcons.FileText, 16.dp) { state.placeholder("文档") },
+            MetroBarButton(MetroIcons.Network, 16.dp) { state.placeholder("仓库") },
+            MetroBarButton(MetroIcons.Mail, 16.dp, dividerBefore = true) { state.placeholder("反馈") },
+        ),
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(start = 24.dp, top = 16.dp, end = 24.dp),
+        ) {
+            Text("Lumi Multiplatform", style = Metro.StartGroupTitle)
+            Spacer(Modifier.height(6.dp))
+            Text("版本 0.1 · Compose Multiplatform", style = Metro.BodyText.copy(color = Metro.TextMuted))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "一个用 Kotlin 与 Compose 复刻的 Windows 10 Mobile 风格界面，" +
+                    "包含开始屏幕、文件浏览器与 Lumi 语言编辑器。",
+                style = Metro.BodyText.copy(color = Metro.TextSecondary),
+            )
+        }
+    }
+}
+
+/**
+ * 设置页：外观与浏览行为。
+ *
+ * 命令面是「改完怎么办」：恢复默认、清空数据。开关本身在内容里。
+ */
+@Composable
+private fun SettingsPage(state: MetroState) {
+    MetroPageScaffold(
+        title = MetroPage.Settings.title,
+        icon = MetroIcons.Settings,
+        buttons = listOf(
+            MetroBarButton(MetroIcons.Refresh, 17.dp) { state.placeholder("恢复默认设置") },
+            MetroBarButton(MetroIcons.Sort, 18.dp, dividerBefore = true) { state.placeholder("重置排序") },
+        ),
+    ) {
+        MetroSettingsPane(state, Modifier.weight(1f).fillMaxWidth())
     }
 }
 

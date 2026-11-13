@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -172,106 +173,124 @@ private fun RailTooltip(label: String) {
 
 private val mockCrumbs = listOf("Lumi Multipath", "master", "src", "components")
 
-// 三种宽度验证命令栏的降级：宽屏全显示，620~820dp 去掉搜索，窄屏再省掉新建与向上。
+// 三种宽度验证命令栏的降级：宽屏全显示，620~820dp 去掉搜索，窄屏再省掉新建。
 @Preview(name = "Full Width (Desktop)", widthDp = 1000, showBackground = true)
 @Preview(name = "Medium Width", widthDp = 750, showBackground = true)
 @Preview(name = "Compact Width", widthDp = 400, showBackground = true)
 @Composable
 private fun MetroCommandBarPreview() {
     MetroCommandBar(
-        crumbs = mockCrumbs,
-        onCrumb = {},
-        onRefresh = {},
-        onNew = {},
-        onUp = {},
-        canGoUp = true,
-        onSearch = {},
-        onMore = {},
+        leading = { MetroCrumbTrail(mockCrumbs) {} },
+        buttons = listOf(
+            MetroBarButton(MetroIcons.Refresh, 17.dp, Metro.TextSecondary) {},
+            MetroBarButton(MetroIcons.ArrowUp, 15.dp, dividerBefore = true) {},
+            MetroBarButton(MetroIcons.Plus, 15.dp) {},
+            MetroBarButton(MetroIcons.Search, 18.dp) {},
+        ),
     )
 }
 
 // ---- 命令栏
 
 /**
- * 一条命令栏按钮：图标、尺寸、着色、动作，以及「多窄开始隐藏」。
+ * 命令栏里的一个快捷按钮。
  *
- * [minWidth] 是 Metro 的降级规则：窗口变窄时先丢低优先级命令，
- * 面包屑因此总能保留空间。三档宽度对应预览里的三个 @Preview。
+ * 不做宽度降级：所有按钮在任何窗口宽度下都显示。
+ * Metro 的磁贴式界面靠横向留白与图标节距维持秩序，
+ * 少显示一个按钮反而让功能变得不可预期。
  */
-private data class BarCommand(
+data class MetroBarButton(
     val icon: ImageVector,
     val size: Dp,
-    val tint: Color,
-    val minWidth: Dp,
-    val onClick: () -> Unit,
+    val tint: Color = Metro.TextPrimary,
     val enabled: Boolean = true,
+    /** 在这个按钮之前画一条分隔线，用来划分命令组。 */
+    val dividerBefore: Boolean = false,
+    val onClick: () -> Unit,
 )
 
-/** 命令栏：电脑图标 + 面包屑，右侧是工具按钮组。 */
+/**
+ * 各页面共用的命令栏框架。
+ *
+ * 一条 40dp 高的工具条：左侧交给调用方（页面标题、面包屑，或什么都不放），
+ * 右侧是 [buttons] 里的快捷按钮组。按钮是占满栏高的 56dp 方块、间距 6dp，
+ * 对应参考图实测的 68dp 图标节距。
+ *
+ * 把「横向排列 + 分隔线」这套结构收在这里之后，
+ * 每个页面只需要声明自己需要哪几个按钮。
+ */
 @Composable
 fun MetroCommandBar(
-    crumbs: List<String>,
-    onCrumb: (Int) -> Unit,
-    onRefresh: () -> Unit,
-    onNew: () -> Unit,
-    onUp: () -> Unit,
-    canGoUp: Boolean,
-    onSearch: () -> Unit,
-    onMore: () -> Unit,
+    buttons: List<MetroBarButton>,
+    modifier: Modifier = Modifier,
+    leading: @Composable RowScope.() -> Unit = {},
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().height(Metro.ToolBarHeight)) {
-        val width = maxWidth
-
-        // 按钮是占满高度的 56dp 方块，间距 6dp，对应参考图实测的 68dp 图标节距。
-        val trailing = listOf(
-            BarCommand(MetroIcons.ChevronDown, 7.dp, Metro.TextSecondary, 0.dp, onMore),
-            BarCommand(MetroIcons.Refresh, 17.dp, Metro.TextSecondary, 0.dp, onRefresh),
-            // 向上返回上一级文件夹；已在顶层时仍然显示，但不可点。
-            BarCommand(MetroIcons.ArrowUp, 15.dp, if (canGoUp) Metro.TextPrimary else Metro.TextMuted, 620.dp, onUp, canGoUp),
-            BarCommand(MetroIcons.Plus, 15.dp, Metro.TextPrimary, 620.dp, onNew),
-            BarCommand(MetroIcons.Search, 18.dp, Metro.TextPrimary, 820.dp, onSearch),
-            BarCommand(MetroIcons.More, 15.dp, Metro.TextPrimary, 0.dp, onMore),
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(Metro.ToolBarHeight)
+            // 与文件标签栏同一个底色，两者连成一条完整的外壳。
+            .background(Metro.ChromeBg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+            content = leading,
         )
 
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(16.dp))
-            MetroIcon(MetroIcons.Computer, 16.dp, Metro.TextSecondary)
-            CrumbTrail(crumbs, onCrumb, Modifier.weight(1f))
-
-            trailing.filter { width >= it.minWidth }.forEachIndexed { index, command ->
-                if (index > 0) Spacer(Modifier.width(Metro.CommandButtonGap))
-                // 分隔线只出现在新增分组之前，也就是 Plus 之前。
-                if (command.icon === MetroIcons.Plus) {
-                    Box(Modifier.width(1.dp).height(20.dp).background(Metro.Divider))
-                    Spacer(Modifier.width(Metro.CommandButtonGap))
-                }
-                CommandIcon(command)
+        buttons.forEachIndexed { index, button ->
+            if (index > 0) Spacer(Modifier.width(Metro.CommandButtonGap))
+            if (button.dividerBefore) {
+                Box(Modifier.width(1.dp).height(20.dp).background(Metro.Divider))
+                Spacer(Modifier.width(Metro.CommandButtonGap))
             }
+            CommandIcon(button)
         }
     }
 }
 
+/** 命中区域占满整条命令栏的高度，悬停底色因此铺满一条而不是图标周围的小方块。 */
+@Composable
+private fun CommandIcon(button: MetroBarButton) {
+    MetroCell(
+        modifier = Modifier.size(Metro.CommandButtonWidth, Metro.ToolBarHeight),
+        background = Metro.enabledBackground(button.enabled),
+        enabled = button.enabled,
+        onClick = button.onClick,
+    ) {
+        MetroIcon(button.icon, button.size, button.tint)
+    }
+}
+
+/**
+ * 命令栏左侧的页面标题：一个图标加一段文字。
+ *
+ * 与面包屑的区别是它不可点击——项目、编辑器这类页面没有层级可回溯，
+ * 因此不该显示 `▸` 分隔符那种「路径」语义。
+ */
+@Composable
+fun MetroBarTitle(icon: ImageVector, title: String) {
+    Spacer(Modifier.width(16.dp))
+    MetroIcon(icon, 16.dp, Metro.TextSecondary)
+    Spacer(Modifier.width(12.dp))
+    Text(title, style = Metro.BodyText, maxLines = 1)
+}
+
 /** 面包屑整条：段与段之间用右箭头分隔，最后一段为当前目录。 */
 @Composable
-private fun CrumbTrail(
+fun MetroCrumbTrail(
     crumbs: List<String>,
     onCrumb: (Int) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.height(Metro.ToolBarHeight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        crumbs.forEachIndexed { index, crumb ->
-            val first = index == 0
-            Spacer(Modifier.width(if (first) 15.dp else 13.dp))
-            MetroIcon(MetroIcons.ChevronRight, 4.dp, Metro.TextMuted)
-            Spacer(Modifier.width(if (first) 12.dp else 11.dp))
-            CrumbLabel(crumb, index == crumbs.lastIndex) { onCrumb(index) }
-        }
+    Spacer(Modifier.width(16.dp))
+    MetroIcon(MetroIcons.Computer, 16.dp, Metro.TextSecondary)
+    crumbs.forEachIndexed { index, crumb ->
+        val first = index == 0
+        Spacer(Modifier.width(if (first) 15.dp else 13.dp))
+        MetroIcon(MetroIcons.ChevronRight, 4.dp, Metro.TextMuted)
+        Spacer(Modifier.width(if (first) 12.dp else 11.dp))
+        CrumbLabel(crumb, index == crumbs.lastIndex) { onCrumb(index) }
     }
 }
 
@@ -287,19 +306,6 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
             style = if (isCurrent) Metro.CrumbCurrent else Metro.CrumbText,
             maxLines = 1,
         )
-    }
-}
-
-/** 命中区域占满整条命令栏的高度，悬停底色因此铺满一条而不是图标周围的小方块。 */
-@Composable
-private fun CommandIcon(command: BarCommand) {
-    MetroCell(
-        modifier = Modifier.size(Metro.CommandButtonWidth, Metro.ToolBarHeight),
-        background = Metro.enabledBackground(command.enabled),
-        enabled = command.enabled,
-        onClick = command.onClick,
-    ) {
-        MetroIcon(command.icon, command.size, command.tint)
     }
 }
 
