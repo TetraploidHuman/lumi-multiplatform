@@ -43,7 +43,12 @@ fun LumiTheme(
         val base = LumiColors.of(dark)
         if (accent == null) base else base.withAccent(accent)
     }
-    val typography = remember { LumiTypography.default() }
+    // 代码字体随包分发，三端渲染一致；UI 字体仍用系统无衬线。
+    val codeFamily = rememberLumiCodeFontFamily()
+    val editorMetrics = remember { LumiEditorMetrics() }
+    val typography = remember(codeFamily, editorMetrics) {
+        LumiTypography.default(code = codeFamily, metrics = editorMetrics)
+    }
     val dimens = remember { LumiDimens() }
 
     val selectionColors = remember(colors) {
@@ -76,6 +81,7 @@ fun LumiTheme(
         LocalLumiColors provides colors,
         LocalLumiTypography provides typography,
         LocalLumiDimens provides dimens,
+        LocalLumiEditorMetrics provides editorMetrics,
         LocalTextSelectionColors provides selectionColors,
     ) {
         MaterialTheme(

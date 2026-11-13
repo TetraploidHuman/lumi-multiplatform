@@ -28,6 +28,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -39,7 +48,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiEditorMetrics
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
+import org.tetraploid.lumimultiplatform.ui.design.LumiEditorMetrics
 
 /** 代码区左侧内边距。 */
 private val CodePaddingStart = 12.dp
@@ -72,6 +83,7 @@ fun CodeEditor(
     onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
     rules: LumiSyntaxRules = LumiKeywordsRules,
+    metrics: LumiEditorMetrics = LocalLumiEditorMetrics.current,
     onCursorChange: (line: Int, column: Int) -> Unit = { _, _ -> },
 ) {
     val colors = LocalLumiColors.current
@@ -128,6 +140,45 @@ fun CodeEditor(
     // 纵向坐标直接取自 lineTop()，与代码行共用同一份几何数据。
     val gutterMeasurer = rememberTextMeasurer()
 
+    // 单个字符的宽度，用于把「列」换算成像素（右边距参考线）。
+    // 等宽字体里所有 ASCII 字符同宽，因此量一个即可。
+    val charWidthPx: Float = remember(textStyle) {
+        gutterMeasurer.measure(AnnotatedString("M"), textStyle).size.width.toFloat()
+    }
+
+    /** 统一的上报出口：内容与光标位置每次变化都走这里。 */
+    fun emit(updated: TextFieldValue) {
+        onValueChange(updated)
+        val before = updated.text.take(updated.selection.end.coerceIn(0, updated.text.length))
+        onCursorChange(
+            before.count { it == '\n' } + 1,
+            before.length - before.lastIndexOf('\n'),
+        )
+    }
+
+    /** Tab / Shift+Tab / 回车：按 IDEA 的缩进规则改写文本；未处理时交回默认行为。 */
+    fun handleIndentKey(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        return when {
+            event.key == Key.Tab && event.isShiftPressed -> {
+                emit(value.unindent(metrics))
+                true
+            }
+
+            event.key == Key.Tab -> {
+                emit(value.insertTab(metrics))
+                true
+            }
+
+            event.key == Key.Enter && !event.isCtrlPressed && !event.isMetaPressed -> {
+                emit(value.newlineWithIndent(metrics))
+                true
+            }
+
+            else -> false
+        }
+    }
+
     Row(modifier.fillMaxSize().background(colors.editorBackground)) {
         // 行号槽：固定在左侧，不参与滚动；绘制时手动减去纵向滚动偏移。
         // 不与文本域共享滚动容器，坐标系只有一层，绝不会叠加错位。
@@ -160,8 +211,8 @@ fun CodeEditor(
             }
         }
 
-        // 文本区：视口 + 可滚动的内容。选中行底色画在**视口**层（不参与滚动），
-        // 宽度天然等于视口宽度，不会退化成最长一行的宽度。
+        // 文本区：视口 + 可滚动的内容。选中行底色与右边距参考线画在**视口**层
+        // （不参与滚动），宽度天然等于视口宽度，不会退化成最长一行的宽度。
         Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
@@ -172,6 +223,21 @@ fun CodeEditor(
                     ),
                     size = Size(size.width, highlightHeight),
                 )
+                // 右边距参考线：IDEA 默认在 120 列处提示折行。
+                // 位置由「一个字符的宽度 × 列数」算出，因此与代码字形严格同步。
+                val charWidth = charWidthPx
+                if (charWidth > 0f) {
+                    val x = CodePaddingStart.toPx() + charWidth * metrics.rightMargin -
+                        horizontalScrollState.value
+                    if (x >= 0f && x <= size.width) {
+                        drawLine(
+                            color = colors.textTertiary.copy(alpha = 0.4f),
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = dimens.hairline.toFloat(),
+                        )
+                    }
+                }
             }
 
             Box(
@@ -182,19 +248,11 @@ fun CodeEditor(
             ) {
                 BasicTextField(
                     value = value,
-                    onValueChange = { updated ->
-                        onValueChange(updated)
-                        val before = updated.text.take(
-                            updated.selection.end.coerceIn(0, updated.text.length),
-                        )
-                        val line = before.count { it == '\n' } + 1
-                        val column = before.length - before.lastIndexOf('\n')
-                        onCursorChange(line, column)
-                    },
+                    onValueChange = ::emit,
                     textStyle = textStyle.copy(color = colors.syntax.plain),
                     cursorBrush = SolidColor(colors.caret),
                     visualTransformation = LumiVisualTransformation(rules, colors),
-                    onTextLayout = { result ->
+                    onTextLayout = { result: TextLayoutResult ->
                         layout = result
                         // 实测行高：第二行与第一行的顶部之差就是真实行距。
                         val measured = when {
@@ -208,6 +266,9 @@ fun CodeEditor(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        // Tab / Shift+Tab / 回车按 IDEA 的缩进规则处理，
+                        // 否则文本域默认会把 Tab 当焦点切换键，回车也只插入裸换行。
+                        .onPreviewKeyEvent { event -> handleIndentKey(event) }
                         .padding(
                             start = CodePaddingStart,
                             top = CodePaddingTop,
