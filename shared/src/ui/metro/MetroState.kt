@@ -195,6 +195,80 @@ class MetroState(private val scope: CoroutineScope) {
         activeFileId = name
     }
 
+    // ---- 新建文件 --------------------------------------------------------
+
+    /**
+     * 新建文件的对话框是否打开，以及里面正在填写的名字。
+     *
+     * 与新建项目同一套模式：状态在状态层，界面只负责画出来，
+     * 「加号 → 填名字 → 确认」因此是一条可测试的状态流。
+     */
+    var newFileOpen by mutableStateOf(false)
+        private set
+
+    var newFileName by mutableStateOf("")
+        private set
+
+    /**
+     * 名字不能为空、不能与当前项目里的文件重名，且必须已经打开一个项目。
+     *
+     * 最后一条容易漏：没有项目时没有可写入的位置，
+     * 光看「名字是否重复」会得出「可以创建」的错误结论。
+     */
+    val canCreateFile: Boolean
+        get() {
+            if (recentProject == null) return false
+            val candidate = newFileName.trim()
+            if (candidate.isEmpty()) return false
+            return projectFiles.none { it.name == candidate }
+        }
+
+    fun openNewFileDialog() {
+        newFileName = ""
+        newFileOpen = true
+    }
+
+    fun dismissNewFileDialog() {
+        newFileOpen = false
+        newFileName = ""
+    }
+
+    fun updateNewFileName(value: String) {
+        newFileName = value
+    }
+
+    /**
+     * 用对话框里填好的名字新建文件，并立刻切到它。
+     *
+     * 新文件给一段最小可运行的 Lumi 骨架：空标签页对用户没有帮助，
+     * 而「有一个 main 块」正好是可以直接点运行的最小示例。
+     */
+    fun confirmNewFile() {
+        if (!canCreateFile) return
+        val project = recentProject ?: return
+        val name = newFileName.trim()
+        val file = MetroProjectFile(name, newFileTemplate(name))
+        project.files += file
+        activeFileId = name
+        // 新文件立刻落盘，关掉窗口也不会丢。
+        ProjectStorage.write(storageKey(project.name, name), file.source)
+        dismissNewFileDialog()
+        toast("已创建 $name")
+    }
+
+    /** 新文件的初始内容：一个能直接跑通的最小 Lumi 程序。 */
+    private fun newFileTemplate(name: String): String {
+        val moduleName = name.substringBefore('.').ifEmpty { "Main" }
+            .replaceFirstChar { it.uppercase() }
+        return """
+            module $moduleName
+
+            val main = {
+                println("Hello, Lumi")
+            }
+        """.trimIndent()
+    }
+
     /** 当前正在编辑的文件；未选择时退回第一个。 */
     val activeFile: MetroProjectFile?
         get() = projectFiles.firstOrNull { it.name == activeFileId } ?: projectFiles.firstOrNull()

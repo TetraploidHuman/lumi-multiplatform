@@ -1,8 +1,10 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -10,8 +12,11 @@ import androidx.compose.ui.graphics.Color
  *
  * 项目只有**一层**：它直接持有一组文件，没有子目录。
  * 因此这里用 `files` 而不是文件树，编辑器把全部文件排成标签页展示。
+ *
+ * [files] 是可观察的列表：新建文件后标签条要立即多出一个标签，
+ * 因此不能是构造后就不再变化的 `List`。
  */
-data class MetroProject(
+class MetroProject(
     val name: String,
     /** 一句话说明，卡片上最多显示两行。 */
     val summary: String,
@@ -21,9 +26,13 @@ data class MetroProject(
     val updated: String,
     /** 卡片顶部色带与首字标记的颜色。 */
     val accent: Color,
-    /** 项目里的文件，顺序即标签页顺序。 */
-    val files: List<MetroProjectFile> = emptyList(),
+    files: List<MetroProjectFile> = emptyList(),
 ) {
+    /** 项目里的文件，顺序即标签页顺序。 */
+    val files: SnapshotStateList<MetroProjectFile> = mutableStateListOf<MetroProjectFile>().apply {
+        addAll(files)
+    }
+
     /** 卡片上没有图标时，用名字首字作为标记。 */
     val initial: String get() = name.take(1).uppercase()
 

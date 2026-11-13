@@ -63,7 +63,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
                 icon = MetroIcons.Plus,
                 size = 15.dp,
                 enabled = project != null,
-                onClick = { state.placeholder("新建文件") },
+                onClick = state::openNewFileDialog,
             ),
             MetroBarButton(
                 icon = LumiIcons.Save,
@@ -82,7 +82,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
         ),
     ) {
         if (project == null || files.isEmpty()) {
-            EditorEmptyState(project)
+            EditorEmptyState(project, state::openNewFileDialog)
             return@MetroPageScaffold
         }
 
@@ -111,6 +111,45 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
                 onSelectPanel = state::selectPanel,
             )
         }
+    }
+
+    if (state.newFileOpen) {
+        NewFileDialog(state)
+    }
+}
+
+/**
+ * 新建文件的对话框。
+ *
+ * 与新建项目同一套组件与校验规则：名字为空或与已有文件重名时「创建」不可点，
+ * 下方一行说明原因。
+ */
+@Composable
+private fun NewFileDialog(state: MetroState) {
+    MetroDialog(
+        title = "新建文件",
+        confirmLabel = "创建",
+        onConfirm = state::confirmNewFile,
+        onDismiss = state::dismissNewFileDialog,
+        confirmEnabled = state.canCreateFile,
+    ) {
+        Text("文件名", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Spacer(Modifier.height(6.dp))
+        MetroTextField(
+            value = state.newFileName,
+            onValueChange = state::updateNewFileName,
+            placeholder = "例如 main.lm",
+            onSubmit = state::confirmNewFile,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (state.newFileName.isNotBlank() && !state.canCreateFile) {
+                "已经有同名文件。"
+            } else {
+                "会创建一个带 main 块的最小示例。"
+            },
+            style = Metro.TileLabel.copy(color = Metro.TextMuted),
+        )
     }
 }
 
@@ -400,7 +439,7 @@ private fun EditorBottomBar(
 
 /** 没有可编辑文件时的空状态。 */
 @Composable
-private fun EditorEmptyState(project: MetroProject?) {
+private fun EditorEmptyState(project: MetroProject?, onCreateFile: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -416,5 +455,29 @@ private fun EditorEmptyState(project: MetroProject?) {
             },
             style = Metro.BodyText.copy(color = Metro.TextMuted),
         )
+
+        // 项目是空的时，命令栏的加号之外再给一个显眼入口：
+        // 否则用户会停在这一页不知道下一步做什么。
+        if (project != null) {
+            Spacer(Modifier.height(16.dp))
+            EmptyStateCreateButton(onCreateFile)
+        }
+    }
+}
+
+/** 空状态里的「新建文件」按钮：文字按钮，与对话框的主按钮同一语汇。 */
+@Composable
+private fun EmptyStateCreateButton(onClick: () -> Unit) {
+    val colors = LocalLumiColors.current
+    val interaction = rememberInteractionState()
+
+    Box(
+        modifier = Modifier
+            .height(32.dp)
+            .tappable(interaction, colors.accent, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("新建文件", style = Metro.BodyText)
     }
 }
