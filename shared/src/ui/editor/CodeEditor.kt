@@ -23,9 +23,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
@@ -72,6 +75,27 @@ fun CodeEditor(
     val verticalScrollState = rememberScrollState()
     val horizontalScrollState = rememberScrollState()
 
+    // 行号整列渲染成一个 AnnotatedString，而不是每行一个 BasicText。
+    //
+    // 之前每行单独一个 BasicText，与文本域是两条不同的测量路径，
+    // 行高算出来不一致，于是行号与代码整体错位。
+    // 合成一段文本后，字体、行高、对齐全部由同一次排版决定，天然对齐。
+    // 当前行的强调色通过逐段样式给出，效果与逐行渲染相同。
+    val gutterText = remember(lineCount, caretLine, colors) {
+        buildAnnotatedString {
+            repeat(lineCount) { index ->
+                if (index > 0) append('\n')
+                withStyle(
+                    SpanStyle(
+                        color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
+                    ),
+                ) {
+                    append((index + 1).toString())
+                }
+            }
+        }
+    }
+
     Row(modifier.fillMaxSize().background(colors.editorBackground)) {
         // 行号槽：只显示，不可交互。
         Column(
@@ -83,16 +107,12 @@ fun CodeEditor(
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            repeat(lineCount) { index ->
-                androidx.compose.foundation.text.BasicText(
-                    text = (index + 1).toString(),
-                    style = typography.mono.copy(
-                        color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.padding(end = 12.dp),
-                )
-            }
+            androidx.compose.foundation.text.BasicText(
+                text = gutterText,
+                style = typography.mono,
+                maxLines = Int.MAX_VALUE,
+                modifier = Modifier.padding(end = 12.dp),
+            )
         }
 
         // 文本域：自己处理换行与滚动，高亮由 visualTransformation 叠加。
