@@ -195,6 +195,33 @@ class MetroState(private val scope: CoroutineScope) {
     val activeFile: MetroProjectFile?
         get() = projectFiles.firstOrNull { it.name == activeFileId } ?: projectFiles.firstOrNull()
 
+    // ---- 编辑器的面板与光标 ----------------------------------------------
+
+    /**
+     * 底部栏左侧的三个视图：源码、语法树、字节码。
+     *
+     * 它们不是三个页面，而是同一份源码的三种呈现，因此用枚举而不是页面。
+     * 当前只实现了源码视图，其余两种先给出占位内容。
+     */
+    var editorPanel by mutableStateOf(EditorPanel.Source)
+
+    /**
+     * 光标位置，由编辑区上报。
+     *
+     * 目前编辑区是静态渲染（没有真正的文本输入），因此这里保存的是
+     * 「用户最后点到的那一行列」，由点击行号槽或文本时更新。
+     */
+    var cursor by mutableStateOf(EditorCursor(line = 1, column = 1))
+
+    /** 光标移到某一行列；行列都从 1 开始。 */
+    fun moveCursor(line: Int, column: Int) {
+        cursor = EditorCursor(line = line.coerceAtLeast(1), column = column.coerceAtLeast(1))
+    }
+
+    fun selectPanel(panel: EditorPanel) {
+        editorPanel = panel
+    }
+
     /**
      * 打开一个项目。
      *

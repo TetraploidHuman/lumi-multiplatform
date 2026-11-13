@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -80,14 +81,61 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
         )
         Box(Modifier.fillMaxWidth().height(1.dp).background(Metro.Divider.copy(alpha = 0.4f)))
 
-        // 编辑区：CodeEditor 自己带行号槽与等宽字体，这里只负责占位。
+        // 编辑区：按面板切换渲染方式。
         if (active != null) {
-            CodeEditor(
-                source = active.source,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                EditorPanelContent(state, active)
+            }
+            EditorBottomBar(
+                panel = state.editorPanel,
+                cursor = state.cursor,
+                file = active,
+                fileCount = files.size,
+                onSelectPanel = state::selectPanel,
             )
-            EditorStatusBar(projectName = project.name, file = active, fileCount = files.size)
         }
+    }
+}
+
+/**
+ * 编辑区内容：源码、语法树或字节码。
+ *
+ * 三者是同一份文件的不同呈现，因此共用同一块区域，切换时只换渲染。
+ * 语法树与字节码目前是占位视图，等语言前端接进来后替换实现即可。
+ */
+@Composable
+private fun EditorPanelContent(state: MetroState, file: MetroProjectFile) {
+    when (state.editorPanel) {
+        EditorPanel.Source -> CodeEditor(
+            source = file.source,
+            modifier = Modifier.fillMaxSize(),
+            onCursorMove = state::moveCursor,
+        )
+
+        EditorPanel.SyntaxTree -> PanelPlaceholder(
+            title = "语法树",
+            detail = "解析 ${file.name} 得到的抽象语法树将在这里展开。",
+        )
+
+        EditorPanel.Bytecode -> PanelPlaceholder(
+            title = "字节码",
+            detail = "编译 ${file.name} 得到的指令序列将在这里逐条列出。",
+        )
+    }
+}
+
+/** 尚未接入的面板：一句标题加一句说明，保持与编辑区相同的背景。 */
+@Composable
+private fun PanelPlaceholder(title: String, detail: String) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Metro.ContentBg)
+            .padding(start = Metro.GridLeft, top = 16.dp, end = Metro.GridLeft),
+    ) {
+        Text(title, style = Metro.StartGroupTitle)
+        Spacer(Modifier.height(6.dp))
+        Text(detail, style = Metro.BodyText.copy(color = Metro.TextMuted))
     }
 }
 
@@ -170,24 +218,56 @@ private fun FileTab(
     }
 }
 
-/** 底部状态栏：项目、当前文件与文件数。 */
+/**
+ * 编辑器底部栏：左侧切换源码 / 语法树 / 字节码，右侧是光标位置与文件信息。
+ *
+ * 结构照搬文件浏览器的底部命令栏：左侧是可点的文字选项，当前项实心高亮；
+ * 右侧是只读的状态文字与几个图标按钮。
+ */
 @Composable
-private fun EditorStatusBar(projectName: String, file: MetroProjectFile, fileCount: Int) {
+private fun EditorBottomBar(
+    panel: EditorPanel,
+    cursor: EditorCursor,
+    file: MetroProjectFile,
+    fileCount: Int,
+    onSelectPanel: (EditorPanel) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(24.dp)
-            .background(Metro.ChromeBg)
-            .padding(horizontal = 12.dp),
+            .height(Metro.BottomHeight)
+            .background(Metro.ChromeBg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("$projectName / ${file.name}", style = Metro.TileLabel.copy(color = Metro.TextMuted), maxLines = 1)
+        // 左侧：三个面板，选中的一项保持实心底色。
+        EditorPanel.entries.forEach { entry ->
+            MetroCell(
+                modifier = Modifier.fillMaxHeight(),
+                background = Metro.selectedBackground(entry == panel, Metro.BarItemSelected),
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                onClick = { onSelectPanel(entry) },
+            ) {
+                Text(entry.label, style = Metro.BarText, maxLines = 1)
+            }
+        }
+
         Spacer(Modifier.weight(1f))
+
+        // 右侧：光标行列、文件类型与文件数。
+        Text(cursor.label, style = Metro.BarText, maxLines = 1)
+        Spacer(Modifier.width(20.dp))
         Text(
-            text = "${file.extension.uppercase().ifEmpty { "TEXT" }} · $fileCount 个文件",
-            style = Metro.TileLabel.copy(color = Metro.TextMuted),
+            text = file.extension.uppercase().ifEmpty { "TEXT" },
+            style = Metro.BarText.copy(color = Metro.TextMuted),
             maxLines = 1,
         )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = "$fileCount 个文件",
+            style = Metro.BarText.copy(color = Metro.TextMuted),
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(16.dp))
     }
 }
 
