@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -28,17 +29,23 @@ data class LumiTypography(
         private val ui = FontFamily.SansSerif
         private val monoFamily = FontFamily.Monospace
 
-        /** 一个字号档位：[weight] 与 [letterSpacing] 只有需要时才写明。 */
+        /**
+         * 一个字号档位：[weight] 与 [letterSpacing] 只有需要时才写明。
+         *
+         * [lineHeight] 传 null 表示**不设行高**，让行框等于字体自身的
+         * ascent + descent。代码编辑器必须这样写：显式加大行高时，
+         * Compose 会把字形贴顶排、把 leading 留在下方，行号与代码因此对不齐。
+         */
         private fun style(
             size: Number,
-            lineHeight: Int,
+            lineHeight: Int? = null,
             weight: FontWeight = FontWeight.Normal,
             letterSpacing: Double = 0.0,
             family: FontFamily = ui,
         ): TextStyle = TextStyle(
             fontFamily = family,
             fontSize = size.toFloat().sp,
-            lineHeight = lineHeight.sp,
+            lineHeight = lineHeight?.let { it.sp } ?: TextUnit.Unspecified,
             fontWeight = weight,
             letterSpacing = letterSpacing.em,
         )
@@ -52,8 +59,10 @@ data class LumiTypography(
             caption = style(12, 16, letterSpacing = 0.04),
             captionStrong = style(12, 16, FontWeight.SemiBold, letterSpacing = 0.08),
             button = style(14, 18, FontWeight.SemiBold),
-            mono = style(13.5, 21, family = monoFamily),
-            monoSmall = style(12.5, 19, family = monoFamily),
+            // 代码与行号共用这一档：不设行高，行框即字体自身行高，
+            // 行号与代码因此天然对齐（参考 LumiCode 编辑器的排版结论）。
+            mono = style(14, family = monoFamily),
+            monoSmall = style(12, family = monoFamily),
         )
     }
 }
