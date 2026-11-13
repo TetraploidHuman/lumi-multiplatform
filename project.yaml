@@ -3,3 +3,7 @@ modules:
   - desktopApp
   - shared
   - webApp
+  # 编译器与前端分离存放：编译器是独立的一套代码，
+  # lumi-adapter 是两者之间唯一的接触面。
+  - lumi-compiler
+  - lumi-adapter

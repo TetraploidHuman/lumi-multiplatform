@@ -14,6 +14,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.tetraploid.lumimultiplatform.ProjectStorage
+import org.tetraploid.lumimultiplatform.lumi.LumiCompilerImpl
+import org.tetraploid.lumimultiplatform.lumi.LumiIssue
+import org.tetraploid.lumimultiplatform.lumi.LumiSource
 
 /** 当前网格往哪个方向翻页，供动画判断滑动方向。 */
 enum class NavDirection { None, Forward, Back }
@@ -267,6 +270,54 @@ class MetroState(private val scope: CoroutineScope) {
 
     fun selectPanel(panel: EditorPanel) {
         editorPanel = panel
+        // 切到语法树/字节码时按需分析当前文件：等到真要看才编译，输入时不做无用功。
+        if (panel != EditorPanel.Source) analyzeActiveFile()
+    }
+
+    // ---- 编译器接入 ------------------------------------------------------
+
+    /**
+     * 当前文件的编译结果，按面板分别缓存。
+     *
+     * 只在切到对应面板或点「运行」时计算，而不是每次按键都编译：
+     * 编辑器是打字的地方，编译是偶尔的动作。
+     */
+    var syntaxTree by mutableStateOf<String?>(null)
+        private set
+
+    var bytecode by mutableStateOf<String?>(null)
+        private set
+
+    /** 当前文件的诊断，供问题列表与状态栏显示。 */
+    var issues by mutableStateOf<List<LumiIssue>>(emptyList())
+        private set
+
+    /** 最近一次运行的输出。 */
+    var runOutput by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** 分析当前文件，填充语法树与诊断。 */
+    fun analyzeActiveFile() {
+        val file = activeFile ?: return
+        val source = LumiSource(file.name, file.source)
+        val result = LumiCompilerImpl.check(source)
+        syntaxTree = result.syntaxTree
+        issues = result.issues
+        // 语法树有效时顺手把字节码也算出来：两者共用同一条管线，代价很小。
+        bytecode = if (result.hasErrors) null else LumiCompilerImpl.compile(source).bytecode
+    }
+
+    /** 编译并运行当前文件，把输出与诊断写进状态。 */
+    fun runActiveFile() {
+        val file = activeFile ?: return
+        val result = LumiCompilerImpl.run(LumiSource(file.name, file.source))
+        issues = result.issues
+        runOutput = result.output
+        if (result.hasErrors) {
+            toast("运行失败")
+        } else {
+            toast("运行完成（退出码 ${result.exitCode}）")
+        }
     }
 
     /**

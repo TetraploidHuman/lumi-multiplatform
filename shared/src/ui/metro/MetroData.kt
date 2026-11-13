@@ -140,141 +140,108 @@ fun List<MetroTile>.sortedByNewest(): List<MetroTile> =
  * 因此按文件名挑一段有代表性的示例，而不是给每个文件都塞同一段文本。
  * 未知文件名回落到一段最小的模块骨架。
  */
+/** 示例源码：都是能被 Lumi 编译器直接跑通的真实程序。 */
 private fun sampleSource(fileName: String): String = when (fileName) {
     "main.lumi" -> """
-        // Lumi 入口：把词法分析、语法分析与虚拟机串起来
-        module main
+        // Lumi 的入口是一个叫 main 的零参数块。
+        module Main
 
-        import std.console
-        import lumi.lexer
-        import lumi.parser
-        import lumi.vm
+        val main = {
+            println("Hello, Lumi")
+            println(1 + 2 * 3)
 
-        const greeting = "Hello, Windows 10 Mobile"
+            val a = 1 + 1
+            val b = 2 + 2
+            println("${'$'}a 加 ${'$'}b 等于 ${'$'}{a + b}")
 
-        fun main() {
-            console.println(greeting)
-
-            val samples = [0x1F, 42, 3.14, 1_000]
-            for (value in samples) {
-                console.println("value = " + value)
-            }
-
-            runPipeline()
+            println(twice(21))
         }
 
-        // 一条完整的编译链路：源码 -> token -> 语法树 -> 字节码
-        fun runPipeline() {
-            val source = "fun twice(x: Int) = x * 2"
-            val tokens = Lexer(source).tokenize()
-            val module = Parser(tokens).parseModule()
-            val bytecode = Compiler(module).emit()
-            Vm().run(bytecode)
+        val twice(x) = {
+            x * 2
         }
     """.trimIndent()
 
     "lexer.lumi" -> """
-        // 词法分析：把源码切成 token
-        module lumi.lexer
+        // 递归与模式匹配：最直接的 Lumi 写法。
+        module Lexer
 
-        enum TokenKind {
-            Identifier, Keyword, Number, String, Comment, Symbol
+        val fib(n) = {
+            n match {
+                0 do 0
+                1 do 1
+                _ do fib(n - 1) + fib(n - 2)
+            }
         }
 
-        class Token(val kind: TokenKind, val text: String, val offset: Int)
-
-        class Lexer(private val source: String) {
-            fun tokenize(): List<Token> {
-                val tokens = []
-                var index = 0
-                while (index < source.length) {
-                    val next = readToken(index)
-                    if (next != null) {
-                        tokens = tokens + next
-                        index = next.offset + next.text.length
-                    } else {
-                        index = index + 1
-                    }
-                }
-                return tokens
-            }
-
-            fun readToken(index: Int): Token? {
-                val c = source[index]
-                return when {
-                    c == '/' -> readComment(index)
-                    c == '"' -> readString(index)
-                    c >= '0' && c <= '9' -> readNumber(index)
-                    isIdentifierStart(c) -> readIdentifier(index)
-                    else -> null
-                }
-            }
+        val main = {
+            println(fib(10))
+            println(fib(20))
         }
     """.trimIndent()
 
     "parser.lumi" -> """
-        // 语法分析：token 流 -> 抽象语法树
-        module lumi.parser
+        // 闭包：函数可以返回函数。
+        module Parser
 
-        import lumi.lexer
-        import lumi.ast
+        val makeAdder(n) = {
+            { x in x + n }
+        }
 
-        class Parser(private val tokens: List<Token>) {
-            private var cursor = 0
-
-            fun parseModule(): Module {
-                val declarations = []
-                while (cursor < tokens.size) {
-                    declarations = declarations + parseDeclaration()
-                }
-                return Module(declarations)
-            }
-
-            private fun parseDeclaration(): Declaration = when (peek()) {
-                "module" -> parseModuleHeader()
-                "import" -> parseImport()
-                "fun" -> parseFunction()
-                "class" -> parseClass()
-                else -> parseConstant()
-            }
+        val main = {
+            val add5 = makeAdder(5)
+            println(add5(10))
+            println(add5(32))
         }
     """.trimIndent()
 
     "vm.lumi" -> """
-        // 虚拟机：执行字节码
-        module lumi.vm
+        // 列表与循环。
+        module Vm
 
-        import std.console
-        import lumi.bytecode
-
-        class Vm {
-            private val stack = []
-
-            fun run(program: Bytecode) {
-                for (instruction in program.instructions) {
-                    when (instruction.op) {
-                        "push" -> stack = stack + instruction.argument
-                        "add" -> binary { a, b -> a + b }
-                        "mul" -> binary { a, b -> a * b }
-                        "print" -> console.println(stack.pop())
-                        else -> error("unknown opcode: " + instruction.op)
-                    }
-                }
-            }
-
-            private fun binary(apply: (Int, Int) -> Int) {
-                val b = stack.pop()
-                val a = stack.pop()
-                stack = stack + apply(a, b)
+        val main = {
+            val xs = [1, 2, 3, 4, 5]
+            for x in xs {
+                println(x * x)
             }
         }
     """.trimIndent()
 
-    else -> """
-        // ${fileName}
-        module ${fileName.substringBefore('.').replace('-', '_')}
+    "bytecode.lumi" -> """
+        // Option：Some / None 与 match。
+        module Bytecode
 
-        // 这个文件还没有实现。
+        val describe(x) = {
+            x match {
+                none do "空"
+                some(v) do "值 ${'$'}v"
+            }
+        }
+
+        val main = {
+            println(describe(some(42)))
+            println(describe(none))
+        }
+    """.trimIndent()
+
+    "stdlib.lumi" -> """
+        // 字符串与数字格式化。
+        module Stdlib
+
+        val main = {
+            val pi = 3.14159
+            println(pi)
+            println("圆周率约等于 ${'$'}pi")
+        }
+    """.trimIndent()
+
+    else -> """
+        // ${'$'}{fileName}
+        module Sample
+
+        val main = {
+            println("Hello from ${'$'}{fileName}")
+        }
     """.trimIndent()
 }
 

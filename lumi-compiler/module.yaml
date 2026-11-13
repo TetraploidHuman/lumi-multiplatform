@@ -1,0 +1,24 @@
+product:
+  type: kmp/lib
+  platforms: [ jvm, android, wasmJs ]
+
+# Lumi 语言编译器：词法 → 语法 → 语义 → Core IR → 字节码 / 解释执行。
+#
+# 这个模块与前端完全解耦：它只依赖 Kotlin 标准库，提供可注入的
+# `Console` / `FileSystem`，因此同一份代码能在桌面、Android、浏览器里跑。
+# 前端通过 `lumi-adapter` 模块调用它，而不是直接 import `lumi.*`，
+# 这样编译器可以独立升级、甚至换成另一个实现。
+#
+# 内部网络下 maven.google.com 常常连不上，这里沿用仓库其余模块的镜像配置。
+repositories:
+  - id: mavenGoogle
+    url: https://maven.aliyun.com/repository/google
+  - url: https://maven.aliyun.com/repository/public
+
+# 编译器没有 Android 特有的实现（androidMain 为空），但前端要跑在
+# Android 上，因此仍按 KMP 库声明，以便被 android 目标消费。
+#
+# 依赖为空：编译器只使用 Kotlin 标准库，Amper 会自动提供。
+settings:
+  kotlin:
+    languageVersion: 2.4

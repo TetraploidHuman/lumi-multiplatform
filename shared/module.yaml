@@ -20,6 +20,9 @@ dependencies:
   - $compose.hotReload.runtimeApi
   - $libs.androidx.lifecycle.viewmodel.compose
   - $libs.androidx.lifecycle.runtime.compose
+  # 前端只依赖适配层，从不直接依赖编译器：
+  # 这样编译器可以独立演进，两者的代码不会混在一起。
+  - ../lumi-adapter
 
 dependencies@android:
   - $compose.uiTooling

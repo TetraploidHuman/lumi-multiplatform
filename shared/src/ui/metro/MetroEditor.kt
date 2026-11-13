@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +30,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.lumi.LumiIssue
+import org.tetraploid.lumimultiplatform.lumi.LumiSeverity
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
@@ -71,7 +76,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
                 size = 15.dp,
                 enabled = active != null,
                 dividerBefore = true,
-                onClick = { state.placeholder("运行") },
+                onClick = state::runActiveFile,
             ),
             MetroBarButton(MetroIcons.Search, 18.dp) { state.placeholder("在文件中搜索") },
         ),
@@ -94,12 +99,45 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 EditorPanelContent(state, active)
             }
+            // 运行输出：只在跑过之后出现，占一行高度，不抢编辑区。
+            if (state.runOutput.isNotEmpty()) {
+                RunOutputStrip(state.runOutput)
+            }
             EditorBottomBar(
                 panel = state.editorPanel,
                 cursor = state.cursor,
                 file = active,
                 fileCount = files.size,
                 onSelectPanel = state::selectPanel,
+            )
+        }
+    }
+}
+
+/**
+ * 运行输出条。
+ *
+ * 只显示最近一次运行的输出，高度固定三行并内部滚动：
+ * 编辑器的主要面积属于代码，输出是辅助信息。
+ */
+@Composable
+private fun RunOutputStrip(output: List<String>) {
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .background(colors.surface)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Metro.GridLeft, vertical = 6.dp),
+    ) {
+        output.forEach { line ->
+            Text(
+                text = line,
+                style = typography.monoSmall.copy(color = colors.textPrimary),
+                maxLines = 1,
             )
         }
     }
@@ -139,38 +177,93 @@ private fun EditableSource(state: MetroState, file: MetroProjectFile) {
 /**
  * 编辑区内容：源码、语法树或字节码。
  *
- * 三者是同一份文件的不同呈现，因此共用同一块区域，切换时只换渲染。
- * 语法树与字节码目前是占位视图，等语言前端接进来后替换实现即可。
+ * 三者是同一份文件的不同呈现，共用同一块区域，切换时只换渲染。
+ * 后两者由 Lumi 编译器产出，切换过去时才计算（见 [MetroState.selectPanel]）。
  */
 @Composable
 private fun EditorPanelContent(state: MetroState, file: MetroProjectFile) {
     when (state.editorPanel) {
         EditorPanel.Source -> EditableSource(state, file)
 
-        EditorPanel.SyntaxTree -> PanelPlaceholder(
+        EditorPanel.SyntaxTree -> CompiledTextView(
             title = "语法树",
-            detail = "解析 ${file.name} 得到的抽象语法树将在这里展开。",
+            text = state.syntaxTree,
+            pending = "切换到这一页时解析 ${file.name}。",
+            issues = state.issues,
         )
 
-        EditorPanel.Bytecode -> PanelPlaceholder(
+        EditorPanel.Bytecode -> CompiledTextView(
             title = "字节码",
-            detail = "编译 ${file.name} 得到的指令序列将在这里逐条列出。",
+            text = state.bytecode,
+            pending = "有语法或语义错误时无法生成字节码。",
+            issues = state.issues,
         )
     }
 }
 
-/** 尚未接入的面板：一句标题加一句说明，保持与编辑区相同的背景。 */
+/**
+ * 编译器产物的只读视图：语法树与字节码共用。
+ *
+ * 两者都是编译器打出的一段文本，因此结构与配色完全一致；
+ * [text] 为 null 时说明还没算过或算不出来，此时给出 [pending] 说明原因，
+ * 并在下方列出诊断，用户知道「为什么这里是空的」。
+ */
 @Composable
-private fun PanelPlaceholder(title: String, detail: String) {
+private fun CompiledTextView(
+    title: String,
+    text: String?,
+    pending: String,
+    issues: List<LumiIssue>,
+) {
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+
     Column(
         Modifier
             .fillMaxSize()
-            .background(Metro.ContentBg)
-            .padding(start = Metro.GridLeft, top = 16.dp, end = Metro.GridLeft),
+            .background(colors.editorBackground)
+            .verticalScroll(rememberScrollState()),
     ) {
-        Text(title, style = Metro.StartGroupTitle)
-        Spacer(Modifier.height(6.dp))
-        Text(detail, style = Metro.BodyText.copy(color = Metro.TextMuted))
+        Text(
+            text = title,
+            style = Metro.StartGroupTitle,
+            modifier = Modifier.padding(start = Metro.GridLeft, top = 12.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = text ?: pending,
+            style = typography.mono.copy(color = colors.syntax.plain),
+            modifier = Modifier.padding(horizontal = Metro.GridLeft, vertical = 4.dp),
+        )
+
+        if (issues.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            IssueList(issues)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** 诊断列表：级别决定颜色，位置用等宽字体对齐。 */
+@Composable
+private fun IssueList(issues: List<LumiIssue>) {
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+
+    Column(Modifier.padding(horizontal = Metro.GridLeft)) {
+        issues.forEach { issue ->
+            val tint = when (issue.severity) {
+                LumiSeverity.Error -> colors.error
+                LumiSeverity.Warning -> colors.warning
+                LumiSeverity.Info -> colors.textSecondary
+            }
+            Text(
+                text = issue.label,
+                style = typography.monoSmall.copy(color = tint),
+            )
+            Spacer(Modifier.height(4.dp))
+        }
     }
 }
 

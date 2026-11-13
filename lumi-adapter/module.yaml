@@ -1,0 +1,17 @@
+product:
+  type: kmp/lib
+  platforms: [ jvm, android, wasmJs ]
+
+# 编译器与前端之间的适配层。
+#
+# 它存在的理由：前端不应该知道 `lumi.lex` / `lumi.parse` / `lumi.vm` 的内部结构。
+# 这里只暴露稳定入口（分析、运行、诊断格式化），把编译器的复杂类型
+# 收成前端自己的数据模型。将来换一套编译实现，只改这一层，
+# 前端与编辑器的代码一行都不用动。
+repositories:
+  - id: mavenGoogle
+    url: https://maven.aliyun.com/repository/google
+  - url: https://maven.aliyun.com/repository/public
+
+dependencies:
+  - ../lumi-compiler
