@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
@@ -42,6 +43,9 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 
 /** 代码区左侧内边距。 */
 private val CodePaddingStart = 12.dp
+
+/** 代码区右侧内边距，留出光标行尾的余量。 */
+private val CodePaddingEnd = 32.dp
 
 /** 代码区顶部内边距；行号 Canvas 与文本域必须用同一个值。 */
 private val CodePaddingTop = 10.dp
@@ -125,19 +129,23 @@ fun CodeEditor(
     val gutterMeasurer = rememberTextMeasurer()
 
     Row(modifier.fillMaxSize().background(colors.editorBackground)) {
-        // 行号槽：用 Canvas 逐行 drawText，纵坐标取自行布局（lineTop），
-        // 与代码行完全同源，因此不可能错开。
+        // 行号槽：固定在左侧，不参与滚动；绘制时手动减去纵向滚动偏移。
+        // 不与文本域共享滚动容器，坐标系只有一层，绝不会叠加错位。
         Canvas(
             modifier = Modifier
                 .width(gutterWidth)
                 .fillMaxHeight()
-                .background(colors.gutterBackground)
-                .verticalScroll(verticalScrollState)
-                .padding(top = CodePaddingTop),
+                .background(colors.gutterBackground),
         ) {
             val padEnd = 10.dp.toPx()
+            val padTop = CodePaddingTop.toPx()
+            val scrollY = verticalScrollState.value.toFloat()
+            val viewportHeight = size.height
             val measurer = gutterMeasurer
             for (index in 0 until lineCount) {
+                val top = padTop + lineTop(index) - scrollY
+                // 只画落在视口里的行，长文件里省下大量无效绘制。
+                if (top > viewportHeight || top + lineHeightPx < 0f) continue
                 val label = measurer.measure(
                     AnnotatedString((index + 1).toString()),
                     textStyle.copy(
@@ -147,58 +155,66 @@ fun CodeEditor(
                 )
                 drawText(
                     textLayoutResult = label,
-                    topLeft = Offset(size.width - padEnd - label.size.width, lineTop(index)),
+                    topLeft = Offset(size.width - padEnd - label.size.width, top),
                 )
             }
         }
 
-        // 文本域：行坐标的唯一权威来源。
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .verticalScroll(verticalScrollState)
-                .horizontalScroll(horizontalScrollState),
-        ) {
-            // 选中行底色：画在文本域下方，位置取自同一个 lineTop。
+        // 文本区：视口 + 可滚动的内容。选中行底色画在**视口**层（不参与滚动），
+        // 宽度天然等于视口宽度，不会退化成最长一行的宽度。
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
                     color = colors.currentLine,
-                    topLeft = Offset(0f, highlightTop.value + CodePaddingTop.toPx()),
+                    topLeft = Offset(
+                        0f,
+                        CodePaddingTop.toPx() + highlightTop.value - verticalScrollState.value,
+                    ),
                     size = Size(size.width, highlightHeight),
                 )
             }
 
-            BasicTextField(
-                value = value,
-                onValueChange = { updated ->
-                    onValueChange(updated)
-                    val before = updated.text.take(
-                        updated.selection.end.coerceIn(0, updated.text.length),
-                    )
-                    val line = before.count { it == '\n' } + 1
-                    val column = before.length - before.lastIndexOf('\n')
-                    onCursorChange(line, column)
-                },
-                textStyle = textStyle.copy(color = colors.syntax.plain),
-                cursorBrush = SolidColor(colors.caret),
-                visualTransformation = LumiVisualTransformation(rules, colors),
-                onTextLayout = { result ->
-                    layout = result
-                    // 实测行高：第二行与第一行的顶部之差就是真实行距。
-                    val measured = when {
-                        result.lineCount >= 2 -> result.getLineTop(1) - result.getLineTop(0)
-                        result.lineCount == 1 -> result.getLineBottom(0) - result.getLineTop(0)
-                        else -> 0f
-                    }
-                    if (measured > 1f && abs(measured - lineHeightPx) > 0.01f) {
-                        lineHeightPx = measured
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = CodePaddingStart, top = CodePaddingTop, end = 32.dp),
-            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(verticalScrollState)
+                    .horizontalScroll(horizontalScrollState),
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = { updated ->
+                        onValueChange(updated)
+                        val before = updated.text.take(
+                            updated.selection.end.coerceIn(0, updated.text.length),
+                        )
+                        val line = before.count { it == '\n' } + 1
+                        val column = before.length - before.lastIndexOf('\n')
+                        onCursorChange(line, column)
+                    },
+                    textStyle = textStyle.copy(color = colors.syntax.plain),
+                    cursorBrush = SolidColor(colors.caret),
+                    visualTransformation = LumiVisualTransformation(rules, colors),
+                    onTextLayout = { result ->
+                        layout = result
+                        // 实测行高：第二行与第一行的顶部之差就是真实行距。
+                        val measured = when {
+                            result.lineCount >= 2 -> result.getLineTop(1) - result.getLineTop(0)
+                            result.lineCount == 1 -> result.getLineBottom(0) - result.getLineTop(0)
+                            else -> 0f
+                        }
+                        if (measured > 1f && abs(measured - lineHeightPx) > 0.01f) {
+                            lineHeightPx = measured
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = CodePaddingStart,
+                            top = CodePaddingTop,
+                            end = CodePaddingEnd,
+                        ),
+                )
+            }
         }
     }
 }
