@@ -23,6 +23,9 @@ object Metro {
     val TextNav = Color(0xFFECECEA)
     val TextMuted = Color(0xFF989896)
 
+    /** 错误提示文字：与诊断列表里的错误级别同一色。 */
+    val ErrorText = Color(0xFFE06C75)
+
     /** 导航选中行实测 (92,146,192)。 */
     val NavSelected = Color(0xFF5B92C0)
 

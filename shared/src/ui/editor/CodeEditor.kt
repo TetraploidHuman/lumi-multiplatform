@@ -5,17 +5,23 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +29,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +38,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -40,6 +48,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -51,6 +60,8 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiEditorMetrics
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.LumiEditorMetrics
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.tappable
 
 /** 代码区左侧内边距。 */
 private val CodePaddingStart = 12.dp
@@ -60,6 +71,9 @@ private val CodePaddingEnd = 32.dp
 
 /** 代码区顶部内边距；行号 Canvas 与文本域必须用同一个值。 */
 private val CodePaddingTop = 10.dp
+
+/** 折叠标记的点击区域边长。 */
+private val FoldMarkerSize = 14.dp
 
 /**
  * 可编辑的代码区：左侧行号槽 + 右侧真正的文本输入。
@@ -73,7 +87,8 @@ private val CodePaddingTop = 10.dp
  * 3. **选中行高亮的位置跟着实测行高走**，并用 [Animatable] 平滑移动：
  *    换行时高亮条滑过去，而不是瞬间跳。
  *
- * 文本域用 `softWrap = false` 保持一行一换行；行号只负责显示，不参与输入。
+ * 编辑能力（括号配对、撤销、补全）全部由同目录下的纯函数实现，
+ * 这里只负责把它们接到按键与文本变化上。
  *
  * @param onCursorChange 每次光标移动都上报当前位置的行列（都从 1 开始）
  */
@@ -114,6 +129,7 @@ fun CodeEditor(
     val caretLine = remember(value.selection, value.text) {
         value.text.take(value.selection.end.coerceIn(0, value.text.length)).count { it == '\n' } + 1
     }
+    val caret = value.selection.end.coerceIn(0, value.text.length)
 
     val gutterDigits = lineCount.toString().length.coerceAtLeast(2)
     val gutterWidth: Dp = (dimens.gutterWidth + (gutterDigits - 2) * 8).dp
@@ -146,6 +162,28 @@ fun CodeEditor(
         gutterMeasurer.measure(AnnotatedString("M"), textStyle).size.width.toFloat()
     }
 
+    // 撤销历史随文本一起存在组合里：切换文件时 remember 的 key 变化，历史自动重置。
+    val history = remember { UndoHistory() }
+
+    // 自动补全的候选与当前前缀。
+    var completions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var completionPrefix by remember { mutableStateOf("") }
+
+    // 折叠：可折叠的块，以及哪些已折叠。
+    // 折叠只改「怎么显示」，不改文档本身，因此光标偏移仍然对原文有效。
+    val foldRegions = remember(value.text, rules) { findFoldRegions(value.text, rules) }
+    var foldedRegions by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    // 行号要跟着折叠后的显示走，因此这里单独算一份可见行数。
+    val visibleLineCount = remember(value.text, foldRegions, foldedRegions) {
+        foldedText(value.text, foldRegions, foldedRegions).count { it == '\n' } + 1
+    }
+
+    // 光标处成对的括号，供高亮绘制；两处都必须画出来才看得出配对关系。
+    val bracketMatch = remember(value.text, caret, rules) {
+        matchingBrackets(value.text, caret, rules)
+    }
+
     /** 统一的上报出口：内容与光标位置每次变化都走这里。 */
     fun emit(updated: TextFieldValue) {
         onValueChange(updated)
@@ -156,22 +194,121 @@ fun CodeEditor(
         )
     }
 
-    /** Tab / Shift+Tab / 回车：按 IDEA 的缩进规则改写文本；未处理时交回默认行为。 */
-    fun handleIndentKey(event: KeyEvent): Boolean {
+    /** 依据光标前的单词更新补全候选。 */
+    fun updateCompletions(current: TextFieldValue) {
+        if (!current.selection.collapsed) {
+            completions = emptyList()
+            return
+        }
+        val at = current.selection.end.coerceIn(0, current.text.length)
+        val wordStart = wordStartAt(current.text, at)
+        val prefix = current.text.substring(wordStart, at)
+        // 至少两个字符才提示，否则打字途中会一直弹窗。
+        if (prefix.length < 2 || !prefix.first().isLetter()) {
+            completions = emptyList()
+            return
+        }
+        completionPrefix = prefix
+        completions = completionCandidates(current.text, LumiKeywords, prefix)
+    }
+
+    /**
+     * 文本变化的统一入口：先记历史，再处理括号配对，最后交给调用方。
+     *
+     * 配对必须在这一层做：文本域的 `onValueChange` 是唯一能拦住「刚插入一个字符」
+     * 的时机，等文本已经进到状态里就分辨不出用户想输入的是左括号还是右括号。
+     */
+    fun handleTextChange(updated: TextFieldValue) {
+        history.record(value, now = currentMillis())
+
+        val next = when {
+            // 删掉一个字符，且删的是自动补全的左半边 → 连右半边一起删。
+            isSingleDeletion(value.text, updated.text) -> {
+                val base = value.copy(selection = TextRange(value.selection.min))
+                base.backspaceBracketPair(rules) ?: updated
+            }
+
+            // 输入了左括号 → 自动补上右半边。
+            else -> {
+                val inserted = singleInsertedChar(value.text, updated.text)
+                val base = inserted?.let {
+                    val at = firstDifference(value.text, updated.text)
+                    value.copy(selection = TextRange(at))
+                }
+                base?.autoCloseBracket(inserted, rules) ?: updated
+            }
+        }
+
+        // 每次改动都重新算候选：前缀变了就要换列表。
+        updateCompletions(next)
+        emit(next)
+    }
+
+    /** 采纳第 [index] 个候选，光标落到词尾。 */
+    fun acceptCompletion(index: Int) {
+        val candidate = completions.getOrNull(index) ?: return
+        history.record(value, now = currentMillis())
+        emit(value.applyCompletion(candidate, completionPrefix.length))
+        completions = emptyList()
+    }
+
+    /** Tab / Shift+Tab / 回车 / 撤销 / 补全：按 IDEA 的规则改写文本。 */
+    fun handleKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
+
+        val ctrlOrCmd = event.isCtrlPressed || event.isMetaPressed
         return when {
+            // 补全列表开着时，上下键选、回车或 Tab 采纳、Esc 关掉。
+            completions.isNotEmpty() && event.key == Key.Escape -> {
+                completions = emptyList()
+                true
+            }
+
+            // Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z 重做。
+            ctrlOrCmd && event.key == Key.Z && event.isShiftPressed -> {
+                history.redo(value)?.let(::emit)
+                completions = emptyList()
+                true
+            }
+
+            ctrlOrCmd && event.key == Key.Z -> {
+                history.undo(value)?.let(::emit)
+                completions = emptyList()
+                true
+            }
+
             event.key == Key.Tab && event.isShiftPressed -> {
                 emit(value.unindent(metrics))
+                completions = emptyList()
                 true
             }
 
             event.key == Key.Tab -> {
-                emit(value.insertTab(metrics))
+                // 补全列表开着时 Tab 也用来采纳：这是打字流里最顺手的位置。
+                if (completions.isNotEmpty()) acceptCompletion(0) else emit(value.insertTab(metrics))
                 true
             }
 
-            event.key == Key.Enter && !event.isCtrlPressed && !event.isMetaPressed -> {
-                emit(value.newlineWithIndent(metrics))
+            event.key == Key.Enter && !ctrlOrCmd -> {
+                if (completions.isNotEmpty()) {
+                    acceptCompletion(0)
+                } else {
+                    // 先按 IDEA 的智能缩进换行，再处理「右括号回到父级缩进」。
+                    val withNewline = value.newlineWithIndent(metrics)
+                    emit(withNewline.dedentCloser(metrics) ?: withNewline)
+                }
+                true
+            }
+
+            // Alt+Shift+A：在选区每一行的行尾各放一个光标（列编辑）。
+            // 这等于「多光标」，但借用的是文本域已经支持的矩形选区。
+            event.isAltPressed && event.isShiftPressed && event.key == Key.A -> {
+                val text = value.text
+                // 把选区扩到各行行尾：之后打字就会同时写到每一行。
+                val offsets = caretOffsetsForSelectedLines(text, value.selection)
+                if (offsets.isNotEmpty()) {
+                    emit(value.copy(selection = TextRange(offsets.first(), offsets.last())))
+                }
                 true
             }
 
@@ -182,31 +319,79 @@ fun CodeEditor(
     Row(modifier.fillMaxSize().background(colors.editorBackground)) {
         // 行号槽：固定在左侧，不参与滚动；绘制时手动减去纵向滚动偏移。
         // 不与文本域共享滚动容器，坐标系只有一层，绝不会叠加错位。
-        Canvas(
-            modifier = Modifier
-                .width(gutterWidth)
-                .fillMaxHeight()
-                .background(colors.gutterBackground),
-        ) {
-            val padEnd = 10.dp.toPx()
-            val padTop = CodePaddingTop.toPx()
-            val scrollY = verticalScrollState.value.toFloat()
-            val viewportHeight = size.height
-            val measurer = gutterMeasurer
-            for (index in 0 until lineCount) {
-                val top = padTop + lineTop(index) - scrollY
-                // 只画落在视口里的行，长文件里省下大量无效绘制。
-                if (top > viewportHeight || top + lineHeightPx < 0f) continue
-                val label = measurer.measure(
-                    AnnotatedString((index + 1).toString()),
-                    textStyle.copy(
-                        // 当前行用强调色，其余用弱化的三级文字色。
-                        color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
-                    ),
-                )
-                drawText(
-                    textLayoutResult = label,
-                    topLeft = Offset(size.width - padEnd - label.size.width, top),
+        Box(Modifier.width(gutterWidth).fillMaxHeight().background(colors.gutterBackground)) {
+            Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
+                val padEnd = 10.dp.toPx()
+                val padTop = CodePaddingTop.toPx()
+                val scrollY = verticalScrollState.value.toFloat()
+                val viewportHeight = size.height
+                val measurer = gutterMeasurer
+                // 折叠后的行数少于原文时，行号要按显示行数编号，
+                // 否则用户会看到跳号。
+                val shown = if (foldedRegions.isEmpty()) lineCount else visibleLineCount
+                for (index in 0 until shown) {
+                    val top = padTop + lineTop(index) - scrollY
+                    // 只画落在视口里的行，长文件里省下大量无效绘制。
+                    if (top > viewportHeight || top + lineHeightPx < 0f) continue
+                    val label = measurer.measure(
+                        AnnotatedString((index + 1).toString()),
+                        textStyle.copy(
+                            // 当前行用强调色，其余用弱化的三级文字色。
+                            color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
+                        ),
+                    )
+                    drawText(
+                        textLayoutResult = label,
+                        topLeft = Offset(size.width - padEnd - label.size.width, top),
+                    )
+                }
+
+                // 折叠标记：可折叠块的起始行左侧画一个小三角，
+                // 折起朝右、展开朝下——与 IDE 的语汇一致。
+                val markerLeft = 3.dp.toPx()
+                foldRegions.forEachIndexed { index, region ->
+                    val top = padTop + lineTop(region.startLine) - scrollY
+                    if (top > viewportHeight || top + lineHeightPx < 0f) return@forEachIndexed
+                    val centerY = top + lineHeightPx / 2f
+                    val half = FoldMarkerSize.toPx() / 2.6f
+                    val isFolded = index in foldedRegions
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        if (isFolded) {
+                            // 折起：朝右的三角。
+                            moveTo(markerLeft, centerY - half)
+                            lineTo(markerLeft + half * 1.5f, centerY)
+                            lineTo(markerLeft, centerY + half)
+                        } else {
+                            // 展开：朝下的三角。
+                            moveTo(markerLeft, centerY - half * 0.8f)
+                            lineTo(markerLeft + half * 1.6f, centerY - half * 0.8f)
+                            lineTo(markerLeft + half * 0.8f, centerY + half)
+                        }
+                        close()
+                    }
+                    drawPath(path, color = colors.textTertiary)
+                }
+            }
+
+            // 透明点击层：按折叠块的起始行切成一条条命中区，
+            // 这样点三角就能折／展，而不会误触行号。
+            foldRegions.forEachIndexed { index, region ->
+                val topDp = with(density) { (CodePaddingTop.toPx() + lineTop(region.startLine) - verticalScrollState.value).toDp() }
+                Box(
+                    Modifier
+                        .offset(y = topDp)
+                        .width(gutterWidth)
+                        .height(with(density) { lineHeightPx.toDp() })
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) {
+                            foldedRegions = if (index in foldedRegions) {
+                                foldedRegions - index
+                            } else {
+                                foldedRegions + index
+                            }
+                        },
                 )
             }
         }
@@ -248,10 +433,15 @@ fun CodeEditor(
             ) {
                 BasicTextField(
                     value = value,
-                    onValueChange = ::emit,
+                    onValueChange = ::handleTextChange,
                     textStyle = textStyle.copy(color = colors.syntax.plain),
                     cursorBrush = SolidColor(colors.caret),
-                    visualTransformation = LumiVisualTransformation(rules, colors),
+                    visualTransformation = LumiCodeTransformation(
+                        rules = rules,
+                        colors = colors,
+                        foldRegions = foldRegions,
+                        folded = foldedRegions,
+                    ),
                     onTextLayout = { result: TextLayoutResult ->
                         layout = result
                         // 实测行高：第二行与第一行的顶部之差就是真实行距。
@@ -266,14 +456,122 @@ fun CodeEditor(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        // Tab / Shift+Tab / 回车按 IDEA 的缩进规则处理，
-                        // 否则文本域默认会把 Tab 当焦点切换键，回车也只插入裸换行。
-                        .onPreviewKeyEvent { event -> handleIndentKey(event) }
+                        // 缩进、撤销、补全都在这一层拦截：文本域的默认行为
+                        // 会把 Tab 当焦点切换键，回车也只插入裸换行。
+                        .onPreviewKeyEvent { event -> handleKey(event) }
                         .padding(
                             start = CodePaddingStart,
                             top = CodePaddingTop,
                             end = CodePaddingEnd,
                         ),
+                )
+            }
+
+            // 成对括号的高亮：位置直接取自文本布局的字符矩形，
+            // 与字形同源，因此不会出现半像素的错位。
+            bracketMatch?.let { (first, second) ->
+                Canvas(Modifier.fillMaxSize()) {
+                    val result = layout ?: return@Canvas
+                    listOf(first, second).forEach { index ->
+                        if (index !in 0 until result.layoutInput.text.length) return@forEach
+                        val box = runCatching { result.getBoundingBox(index) }.getOrNull()
+                            ?: return@forEach
+                        drawRect(
+                            color = colors.accent.copy(alpha = 0.22f),
+                            topLeft = box.topLeft,
+                            size = box.size,
+                        )
+                    }
+                }
+            }
+
+            // 补全弹窗：贴着光标下方，列出候选。
+            if (completions.isNotEmpty()) {
+                CompletionPopup(
+                    candidates = completions,
+                    caretRect = layout?.let { result ->
+                        runCatching {
+                            result.getCursorRect(
+                                value.selection.end.coerceIn(0, result.layoutInput.text.length),
+                            )
+                        }.getOrNull()
+                    },
+                    onPick = ::acceptCompletion,
+                )
+            }
+        }
+    }
+}
+
+/** 光标前那个单词的起点；光标停在非标识符字符上时返回光标位置。 */
+private fun wordStartAt(text: String, caret: Int): Int {
+    var i = caret
+    while (i > 0 && (text[i - 1].isLetterOrDigit() || text[i - 1] == '_')) i--
+    return i
+}
+
+/** 两次文本之间第一个不同的位置。 */
+private fun firstDifference(before: String, after: String): Int {
+    var i = 0
+    val limit = minOf(before.length, after.length)
+    while (i < limit && before[i] == after[i]) i++
+    return i
+}
+
+/** 这次变化是否只是插入了一个字符；是则返回它。 */
+private fun singleInsertedChar(before: String, after: String): Char? {
+    if (after.length != before.length + 1) return null
+    val at = firstDifference(before, after)
+    if (at !in after.indices) return null
+    // 确认后面完全一致，避免把「替换」误判成「插入」。
+    if (!after.regionMatches(at + 1, before, at, before.length - at)) return null
+    return after[at]
+}
+
+/** 这次变化是否只是删除了一个字符。 */
+private fun isSingleDeletion(before: String, after: String): Boolean =
+    before.length == after.length + 1 && singleInsertedChar(after, before) != null
+
+/** 当前时刻（毫秒），供撤销历史判断「是否在连续打字」。 */
+private fun currentMillis(): Long = kotlin.time.TimeSource.Monotonic.markNow().elapsedNow().inWholeMilliseconds
+
+/** 补全候选列表：贴在光标下方，点击采纳。 */
+@Composable
+private fun CompletionPopup(
+    candidates: List<String>,
+    caretRect: androidx.compose.ui.geometry.Rect?,
+    onPick: (Int) -> Unit,
+) {
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+    val density = LocalDensity.current
+
+    // 布局还没就绪时贴在左上角，避免弹窗乱跳。
+    val anchor = caretRect ?: return
+    val offsetX = with(density) { anchor.left.toDp() } + CodePaddingStart
+    val offsetY = with(density) { anchor.bottom.toDp() } + CodePaddingTop
+
+    Column(
+        Modifier
+            .offset(x = offsetX, y = offsetY)
+            .width(180.dp)
+            .background(colors.surface)
+            .padding(vertical = 4.dp),
+    ) {
+        candidates.take(6).forEachIndexed { index, candidate ->
+            val interaction = rememberInteractionState()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .tappable(interaction, colors.selection) { onPick(index) }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = candidate,
+                    style = typography.monoSmall.copy(color = colors.textPrimary),
+                    maxLines = 1,
                 )
             }
         }

@@ -9,8 +9,9 @@ import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 持久化需要应用私有目录，因此在进入界面之前把 Context 交给存储层。
+        // 持久化与剪贴板都需要 Context，因此在进入界面之前交给对应平台层。
         ProjectStorage.install(this)
+        Clipboard.context = this
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {

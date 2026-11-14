@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -72,13 +73,36 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
                 onClick = state::saveActiveFile,
             ),
             MetroBarButton(
+                icon = MetroIcons.Edit,
+                size = 15.dp,
+                enabled = active != null,
+                onClick = { active?.let { state.openRenameFileDialog(it.name) } },
+            ),
+            MetroBarButton(
+                icon = MetroIcons.Delete,
+                size = 15.dp,
+                enabled = active != null,
+                onClick = { active?.let { state.deleteFile(it.name) } },
+            ),
+            MetroBarButton(
                 icon = LumiIcons.Run,
                 size = 15.dp,
                 enabled = active != null,
                 dividerBefore = true,
                 onClick = state::runActiveFile,
             ),
-            MetroBarButton(MetroIcons.Search, 18.dp) { state.placeholder("在文件中搜索") },
+            MetroBarButton(
+                icon = MetroIcons.Search,
+                size = 18.dp,
+                onClick = { state.toggleFindBar() },
+            ),
+            MetroBarButton(
+                icon = MetroIcons.Export,
+                size = 15.dp,
+                enabled = project != null,
+                dividerBefore = true,
+                onClick = state::openExportDialog,
+            ),
         ),
     ) {
         if (project == null || files.isEmpty()) {
@@ -91,6 +115,11 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
             activeName = state.activeFile?.name,
             onSelect = state::selectFile,
         )
+
+        // 查找栏：贴在标签条下方，只在打开时占一行。
+        if (state.findOpen) {
+            FindBar(state)
+        }
 
         // 编辑区：按面板切换渲染方式。
         // 标签栏与代码区之间不画分割线：选中标签用代码区底色，
@@ -115,6 +144,200 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
 
     if (state.newFileOpen) {
         NewFileDialog(state)
+    }
+
+    if (state.renamingFile != null) {
+        RenameFileDialog(state)
+    }
+
+    if (state.exportText != null) {
+        ExportProjectDialog(state)
+    }
+}
+
+/**
+ * 导出对话框：把项目的文本显示出来，并提供「复制」。
+ *
+ * 之所以不直接静默复制：用户需要看到导出成功、也需要能手动选取，
+ * 尤其在没有剪贴板权限的浏览器里，显示文本是唯一可行的兜底。
+ */
+@Composable
+private fun ExportProjectDialog(state: MetroState) {
+    val text = state.exportText ?: return
+
+    MetroDialog(
+        title = "导出项目",
+        confirmLabel = "复制",
+        onConfirm = { state.copyExportToClipboard() },
+        onDismiss = state::dismissExportDialog,
+    ) {
+        Text(
+            text = "复制下面的文本即可分享这个项目。",
+            style = Metro.BodyText.copy(color = Metro.TextSecondary),
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 220.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = text,
+                style = LocalLumiTypography.current.monoSmall.copy(
+                    color = LocalLumiColors.current.textPrimary,
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * 文件重命名对话框。
+ *
+ * 与新建文件同一套组件与校验：名字为空或与别的文件重名时「重命名」不可点。
+ */
+@Composable
+private fun RenameFileDialog(state: MetroState) {
+    MetroDialog(
+        title = "重命名文件",
+        confirmLabel = "重命名",
+        onConfirm = state::confirmRenameFile,
+        onDismiss = state::dismissRenameFileDialog,
+        confirmEnabled = state.canRenameFile,
+    ) {
+        Text("文件名", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Spacer(Modifier.height(6.dp))
+        MetroTextField(
+            value = state.renameFileDraft,
+            onValueChange = state::updateRenameFileDraft,
+            placeholder = "例如 main.lumi",
+            onSubmit = state::confirmRenameFile,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "改名不会影响文件内容。",
+            style = Metro.TileLabel.copy(color = Metro.TextMuted),
+        )
+    }
+}
+
+/**
+ * 查找／替换栏。
+ *
+ * 结构照搬桌面 IDE：一行放「查找框、计数、上一个/下一个、区分大小写、关闭」，
+ * 第二行放「替换框、替换、全部替换」。用同一套 MetroTextField，
+ * 因此外观与对话框里的输入框完全一致。
+ */
+@Composable
+private fun FindBar(state: MetroState) {
+    val colors = LocalLumiColors.current
+    val matches = state.findMatches
+    val current = if (state.findIndex in matches.indices) state.findIndex + 1 else 0
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Metro.ChromeBg)
+            .padding(horizontal = Metro.GridLeft, vertical = 6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(220.dp)) {
+                MetroTextField(
+                    value = state.findQuery,
+                    onValueChange = state::updateFindQuery,
+                    placeholder = "查找",
+                    onSubmit = { state.findNext() },
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            // 计数：没有命中时明确说明，而不是留空让人以为卡住了。
+            Text(
+                text = when {
+                    state.findQuery.isEmpty() -> ""
+                    matches.isEmpty() -> "无结果"
+                    else -> "$current / ${matches.size}"
+                },
+                style = Metro.TileLabel.copy(color = Metro.TextMuted),
+            )
+            Spacer(Modifier.width(12.dp))
+            MetroBarButton(
+                icon = MetroIcons.ChevronUp,
+                size = 13.dp,
+                onClick = { state.findNext(forward = false) },
+            )
+            MetroBarButton(
+                icon = MetroIcons.ChevronDown,
+                size = 13.dp,
+                onClick = { state.findNext(forward = true) },
+            )
+            Spacer(Modifier.width(8.dp))
+            // 区分大小写：开启时用强调色标出，与 IDE 的 Aa 按钮同一语义。
+            Text(
+                text = "Aa",
+                style = Metro.BarText.copy(
+                    color = if (state.findCaseSensitive) colors.accent else Metro.TextMuted,
+                ),
+                modifier = Modifier
+                    .tappable(
+                        rememberInteractionState(),
+                        Metro.HoverWash,
+                        onClick = state::toggleFindCaseSensitive,
+                    )
+                    .padding(horizontal = 8.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            MetroBarButton(
+                icon = MetroIcons.Close,
+                size = 12.dp,
+                onClick = state::closeFindBar,
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(220.dp)) {
+                MetroTextField(
+                    value = state.replaceWith,
+                    onValueChange = state::updateReplaceWith,
+                    placeholder = "替换为",
+                    onSubmit = state::replaceCurrentMatch,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            FindActionButton("替换", enabled = state.findIndex >= 0) {
+                state.replaceCurrentMatch()
+            }
+            Spacer(Modifier.width(8.dp))
+            FindActionButton("全部替换", enabled = matches.isNotEmpty()) {
+                state.replaceAllMatches()
+            }
+        }
+    }
+}
+
+/** 查找栏里的文字按钮：与对话框按钮同一套样式，但更紧凑。 */
+@Composable
+private fun FindActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val interaction = rememberInteractionState()
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .tappable(
+                interaction,
+                if (enabled) Metro.HoverWash else Color.Transparent,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = Metro.BarText.copy(color = if (enabled) Metro.TextPrimary else Metro.TextMuted),
+            maxLines = 1,
+        )
     }
 }
 
@@ -195,11 +418,22 @@ private fun EditableSource(state: MetroState, file: MetroProjectFile) {
         mutableStateOf(TextFieldValue(file.source, selection = TextRange(0)))
     }
 
-    // 文件内容被外部改动（切换到该标签前从磁盘恢复）时同步进来。
+    // 文件内容被外部改动（切换到该标签前从磁盘恢复，或替换操作改了文本）时同步进来。
     LaunchedEffect(file.source) {
         if (value.text != file.source) {
             value = value.copy(text = file.source, selection = TextRange(file.source.length))
         }
+    }
+
+    // 查找栏发出的跳转：把命中的区间设成选区，文本域因此会滚动过去。
+    LaunchedEffect(state.findSelection) {
+        val target = state.findSelection ?: return@LaunchedEffect
+        val text = file.source
+        val start = target.start.coerceIn(0, text.length)
+        val end = target.end.coerceIn(start, text.length)
+        value = value.copy(selection = TextRange(start, end))
+        // 每次都清空，同一条命中连按「下一个」也能重新触发定位。
+        state.consumeFindSelection()
     }
 
     CodeEditor(
@@ -207,6 +441,7 @@ private fun EditableSource(state: MetroState, file: MetroProjectFile) {
         onValueChange = { updated ->
             value = updated
             state.updateActiveSource(updated.text)
+            state.updateSelection(updated.selection.min..updated.selection.max)
         },
         modifier = Modifier.fillMaxSize(),
         onCursorChange = state::moveCursor,

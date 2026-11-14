@@ -164,6 +164,12 @@ private fun ProjectListPage(state: MetroState) {
         buttons = listOf(
             MetroBarButton(MetroIcons.Plus, 15.dp, onClick = state::openNewProjectDialog),
             MetroBarButton(
+                icon = MetroIcons.Import,
+                size = 15.dp,
+                dividerBefore = true,
+                onClick = state::openImportDialog,
+            ),
+            MetroBarButton(
                 icon = MetroIcons.Sort,
                 size = 18.dp,
                 dividerBefore = true,
@@ -177,12 +183,80 @@ private fun ProjectListPage(state: MetroState) {
             MetroProjectGrid(
                 projects = state.projectCards,
                 onOpen = state::enterProject,
+                onRename = { project -> state.openRenameProjectDialog(project.name) },
+                onDelete = { project -> state.deleteProject(project.name) },
             )
         }
     }
 
     if (state.newProjectOpen) {
         NewProjectDialog(state)
+    }
+
+    if (state.renamingProject != null) {
+        RenameProjectDialog(state)
+    }
+
+    if (state.importOpen) {
+        ImportProjectDialog(state)
+    }
+}
+
+/** 重命名项目的对话框。 */
+@Composable
+private fun RenameProjectDialog(state: MetroState) {
+    MetroDialog(
+        title = "重命名项目",
+        confirmLabel = "重命名",
+        onConfirm = state::confirmRenameProject,
+        onDismiss = state::dismissRenameProjectDialog,
+        confirmEnabled = state.canRenameProject,
+    ) {
+        Text("项目名称", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Spacer(Modifier.height(6.dp))
+        MetroTextField(
+            value = state.renameProjectDraft,
+            onValueChange = state::updateRenameProjectDraft,
+            placeholder = "例如 demo",
+            onSubmit = state::confirmRenameProject,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "项目里的文件会一起保留。",
+            style = Metro.TileLabel.copy(color = Metro.TextMuted),
+        )
+    }
+}
+
+/**
+ * 导入项目的对话框。
+ *
+ * 粘贴导出的文本即可；解析失败时把原因显示在输入框下方，
+ * 而不是弹一个独立的错误提示——用户需要边改边看到问题。
+ */
+@Composable
+private fun ImportProjectDialog(state: MetroState) {
+    MetroDialog(
+        title = "导入项目",
+        confirmLabel = "导入",
+        onConfirm = state::confirmImport,
+        onDismiss = state::dismissImportDialog,
+        confirmEnabled = state.importText.isNotBlank(),
+    ) {
+        Text("粘贴导出的项目文本", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Spacer(Modifier.height(6.dp))
+        MetroTextArea(
+            value = state.importText,
+            onValueChange = state::updateImportText,
+            placeholder = "lumi-project\t1\nname\t…",
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = state.importError ?: "重名时会自动加上序号，不会覆盖已有项目。",
+            style = Metro.TileLabel.copy(
+                color = if (state.importError != null) Metro.ErrorText else Metro.TextMuted,
+            ),
+        )
     }
 }
 

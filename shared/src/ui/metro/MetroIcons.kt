@@ -403,6 +403,46 @@ object MetroIcons {
             poly(2f, 5f, 12f, 13.4f, 22f, 5f)
         }
     }
+
+    // ------------------------------------------------------------ 项目操作
+
+    /** 铅笔：重命名。 */
+    val Edit: ImageVector = icon("Edit") {
+        stroke(1.6f) {
+            poly(3f, 21f, 4.6f, 16.2f, 16.4f, 4.4f, 19.6f, 7.6f, 7.8f, 19.4f)
+            close()
+            poly(14.8f, 6f, 18f, 9.2f)
+        }
+    }
+
+    /** 垃圾桶：删除。 */
+    val Delete: ImageVector = icon("Delete") {
+        stroke(1.6f) {
+            poly(3.4f, 6f, 20.6f, 6f)
+            poly(9.4f, 6f, 9.4f, 3.2f, 14.6f, 3.2f, 14.6f, 6f)
+            poly(5.6f, 6f, 6.8f, 21.2f, 17.2f, 21.2f, 18.4f, 6f)
+            poly(10f, 10f, 10f, 17.4f)
+            poly(14f, 10f, 14f, 17.4f)
+        }
+    }
+
+    /** 向外指的箭头 + 托盘：导出。 */
+    val Export: ImageVector = icon("Export") {
+        stroke(1.6f) {
+            poly(12f, 2.6f, 12f, 14.2f)
+            poly(7.6f, 7f, 12f, 2.6f, 16.4f, 7f)
+            poly(3.4f, 13f, 3.4f, 21.4f, 20.6f, 21.4f, 20.6f, 13f)
+        }
+    }
+
+    /** 向内指的箭头 + 托盘：导入。 */
+    val Import: ImageVector = icon("Import") {
+        stroke(1.6f) {
+            poly(12f, 2.6f, 12f, 14.2f)
+            poly(7.6f, 9.8f, 12f, 14.2f, 16.4f, 9.8f)
+            poly(3.4f, 13f, 3.4f, 21.4f, 20.6f, 21.4f, 20.6f, 13f)
+        }
+    }
 }
 
 /** 图标渲染入口：与编辑器共用同一套尺寸与着色实现。 */

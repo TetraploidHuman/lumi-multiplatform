@@ -18,8 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
+import org.tetraploid.lumimultiplatform.ui.design.tappable
 
 /**
  * 项目卡片的宽度：两个文件图块再加中间的间距。
@@ -51,6 +55,8 @@ fun MetroProjectGrid(
     projects: List<MetroProject>,
     onOpen: (MetroProject) -> Unit,
     modifier: Modifier = Modifier,
+    onRename: ((MetroProject) -> Unit)? = null,
+    onDelete: ((MetroProject) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = ((maxWidth - Metro.GridLeft) / (ProjectCardWidth + ProjectCardGap))
@@ -69,7 +75,12 @@ fun MetroProjectGrid(
                     leading = Metro.GridLeft,
                     gap = ProjectCardGap,
                 ) { project ->
-                    ProjectCard(project = project, onClick = { onOpen(project) })
+                    ProjectCard(
+                        project = project,
+                        onClick = { onOpen(project) },
+                        onRename = onRename?.let { callback -> { callback(project) } },
+                        onDelete = onDelete?.let { callback -> { callback(project) } },
+                    )
                 }
             }
         }
@@ -81,9 +92,19 @@ fun MetroProjectGrid(
  *
  * 结构参考 Metro 的磁贴：顶部一条强调色带表明项目身份，中间是名字与说明，
  * 底部一行放语言与文件数。底色与图块一致，悬停时同样只改底色。
+ *
+ * 重命名与删除按钮只在卡片被悬停或聚焦时出现——常驻两个图标会让卡片
+ * 变得嘈杂，而这两个操作本来就很少用。
  */
 @Composable
-private fun ProjectCard(project: MetroProject, onClick: () -> Unit) {
+private fun ProjectCard(
+    project: MetroProject,
+    onClick: () -> Unit,
+    onRename: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
+    val colors = LocalLumiColors.current
+
     MetroCell(
         modifier = Modifier
             .width(ProjectCardWidth)
@@ -91,7 +112,7 @@ private fun ProjectCard(project: MetroProject, onClick: () -> Unit) {
         background = Metro.selectedBackground(selected = false, fill = Metro.TileSelected),
         contentAlignment = Alignment.TopStart,
         onClick = onClick,
-    ) {
+    ) { hovered ->
         Column(Modifier.fillMaxSize()) {
             // 顶部强调色带：与开始屏幕的图块同一个语汇。
             Box(Modifier.fillMaxWidth().height(4.dp).background(project.accent))
@@ -110,7 +131,13 @@ private fun ProjectCard(project: MetroProject, onClick: () -> Unit) {
                         style = Metro.BodyText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    // 悬停时才出现：不打扰平铺浏览。
+                    if (hovered) {
+                        onRename?.let { CardAction(MetroIcons.Edit, it) }
+                        onDelete?.let { CardAction(MetroIcons.Delete, it) }
+                    }
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -144,5 +171,19 @@ private fun ProjectCard(project: MetroProject, onClick: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** 卡片右上角的图标按钮：点击只触发它自己，不会顺带打开项目。 */
+@Composable
+private fun CardAction(icon: ImageVector, onClick: () -> Unit) {
+    val interaction = rememberInteractionState()
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .tappable(interaction, Metro.HoverWash, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        MetroIcon(icon = icon, size = 12.dp, tint = Metro.TextPrimary)
     }
 }

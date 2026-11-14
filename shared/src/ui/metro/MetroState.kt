@@ -13,10 +13,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.tetraploid.lumimultiplatform.Clipboard
 import org.tetraploid.lumimultiplatform.ProjectStorage
 import org.tetraploid.lumimultiplatform.lumi.LumiCompilerImpl
 import org.tetraploid.lumimultiplatform.lumi.LumiIssue
 import org.tetraploid.lumimultiplatform.lumi.LumiSource
+import org.tetraploid.lumimultiplatform.ui.editor.FindMatch
+import org.tetraploid.lumimultiplatform.ui.editor.findMatches as editorFindMatches
+import org.tetraploid.lumimultiplatform.ui.editor.nextMatch
+import org.tetraploid.lumimultiplatform.ui.editor.replaceAll
 
 /** 当前网格往哪个方向翻页，供动画判断滑动方向。 */
 enum class NavDirection { None, Forward, Back }
@@ -273,6 +278,284 @@ class MetroState(private val scope: CoroutineScope) {
     val activeFile: MetroProjectFile?
         get() = projectFiles.firstOrNull { it.name == activeFileId } ?: projectFiles.firstOrNull()
 
+    // ---- 文件改名与删除 ------------------------------------------------
+
+    /** 正在改名的文件（null 表示对话框没打开），以及输入中的新名字。 */
+    var renamingFile by mutableStateOf<String?>(null)
+        private set
+
+    var renameFileDraft by mutableStateOf("")
+        private set
+
+    /** 新名字非空、不与别的文件重名；改回原名也算合法但没必要拦着。 */
+    val canRenameFile: Boolean
+        get() {
+            val original = renamingFile ?: return false
+            val candidate = renameFileDraft.trim()
+            if (candidate.isEmpty()) return false
+            if (candidate == original) return false
+            return projectFiles.none { it.name == candidate }
+        }
+
+    fun openRenameFileDialog(name: String) {
+        renamingFile = name
+        renameFileDraft = name
+    }
+
+    fun dismissRenameFileDialog() {
+        renamingFile = null
+        renameFileDraft = ""
+    }
+
+    fun updateRenameFileDraft(value: String) {
+        renameFileDraft = value
+    }
+
+    /**
+     * 改名：换掉文件对象并把它在列表里的位置保持不变。
+     *
+     * [MetroProjectFile.name] 是 val，因此这里是「用新名字重建一个文件、
+     * 保留原内容与保存状态」，而不是原地改字段——这样名字一旦生成就不会再变，
+     * 标签页与持久化的 key 也就不会悄悄错位。
+     */
+    fun confirmRenameFile() {
+        if (!canRenameFile) return
+        val project = recentProject ?: return
+        val original = renamingFile ?: return
+        val nextName = renameFileDraft.trim()
+
+        val index = project.files.indexOfFirst { it.name == original }
+        if (index < 0) {
+            dismissRenameFileDialog()
+            return
+        }
+
+        val old = project.files[index]
+        val replacement = MetroProjectFile(nextName, old.source)
+        if (!old.isDirty) replacement.markSaved()
+        project.files[index] = replacement
+
+        // 存储里的 key 也跟着换：先写新的再删旧的，避免中途失败丢内容。
+        val previousKey = storageKey(project.name, original)
+        ProjectStorage.write(storageKey(project.name, nextName), replacement.source)
+        ProjectStorage.remove(previousKey)
+
+        if (activeFileId == original) activeFileId = nextName
+        dismissRenameFileDialog()
+        toast("已重命名为 $nextName")
+    }
+
+    /** 删除文件；删掉的正好是当前文件时把光标移到剩下的第一个。 */
+    fun deleteFile(name: String) {
+        val project = recentProject ?: return
+        val index = project.files.indexOfFirst { it.name == name }
+        if (index < 0) return
+
+        project.files.removeAt(index)
+        ProjectStorage.remove(storageKey(project.name, name))
+
+        if (activeFileId == name) {
+            activeFileId = project.files.firstOrNull()?.name
+        }
+        toast("已删除 $name")
+    }
+
+    // ---- 项目改名与删除 ------------------------------------------------
+
+    var renamingProject by mutableStateOf<String?>(null)
+        private set
+
+    var renameProjectDraft by mutableStateOf("")
+        private set
+
+    val canRenameProject: Boolean
+        get() {
+            val original = renamingProject ?: return false
+            val candidate = renameProjectDraft.trim()
+            if (candidate.isEmpty()) return false
+            if (candidate == original) return false
+            return projects.none { it.name == candidate }
+        }
+
+    fun openRenameProjectDialog(name: String) {
+        renamingProject = name
+        renameProjectDraft = name
+    }
+
+    fun dismissRenameProjectDialog() {
+        renamingProject = null
+        renameProjectDraft = ""
+    }
+
+    fun updateRenameProjectDraft(value: String) {
+        renameProjectDraft = value
+    }
+
+    /**
+     * 项目改名。
+     *
+     * [MetroProject.name] 同样是 val，因此用「构造一个新项目、搬进原文件列表」
+     * 的方式替换。存储里每个文件的 key 都带项目名，因此要逐个搬过去。
+     */
+    fun confirmRenameProject() {
+        if (!canRenameProject) return
+        val original = renamingProject ?: return
+        val nextName = renameProjectDraft.trim()
+
+        val index = projects.indexOfFirst { it.name == original }
+        if (index < 0) {
+            dismissRenameProjectDialog()
+            return
+        }
+
+        val old = projects[index]
+        val replacement = MetroProject(
+            name = nextName,
+            summary = old.summary,
+            languages = old.languages,
+            updated = "刚刚",
+            accent = old.accent,
+            files = old.files.toList(),
+        )
+        projects[index] = replacement
+
+        // 每个文件的存储 key 都带项目名，逐个迁移。
+        old.files.forEach { file ->
+            val source = ProjectStorage.read(storageKey(original, file.name)) ?: file.source
+            ProjectStorage.write(storageKey(nextName, file.name), source)
+            ProjectStorage.remove(storageKey(original, file.name))
+        }
+
+        if (lastOpenedProject == original) lastOpenedProject = nextName
+        dismissRenameProjectDialog()
+        toast("已重命名为 $nextName")
+    }
+
+    /** 删除项目，连同它的持久化数据。 */
+    fun deleteProject(name: String) {
+        val index = projects.indexOfFirst { it.name == name }
+        if (index < 0) return
+        val project = projects[index]
+
+        project.files.forEach { file ->
+            ProjectStorage.remove(storageKey(project.name, file.name))
+        }
+        projects.removeAt(index)
+
+        // 删掉的正是当前项目时退回项目页，否则编辑器会停在一个不存在的项目上。
+        if (lastOpenedProject == name) {
+            lastOpenedProject = null
+            activeFileId = null
+            if (page == MetroPage.Editor) goBackPage()
+        }
+        toast("已删除项目 $name")
+    }
+
+    // ---- 导入与导出 ----------------------------------------------------
+
+    /** 导入对话框是否打开，以及里面的文本与上一次的失败原因。 */
+    var importOpen by mutableStateOf(false)
+        private set
+
+    var importText by mutableStateOf("")
+        private set
+
+    var importError by mutableStateOf<String?>(null)
+        private set
+
+    fun openImportDialog() {
+        importText = ""
+        importError = null
+        importOpen = true
+    }
+
+    fun dismissImportDialog() {
+        importOpen = false
+        importText = ""
+        importError = null
+    }
+
+    fun updateImportText(value: String) {
+        importText = value
+        importError = null
+    }
+
+    /**
+     * 确认导入：解析文本，成功就建一个新项目并进入它。
+     *
+     * 重名时自动加后缀，而不是覆盖已有项目——导入不该有破坏性。
+     */
+    fun confirmImport() {
+        val snapshot = decodeProject(importText).getOrElse { error ->
+            importError = error.message ?: "无法解析"
+            return
+        }
+
+        val name = uniqueProjectName(snapshot.name)
+        val project = MetroProject(
+            name = name,
+            summary = "导入的项目。",
+            languages = "Lumi",
+            updated = "刚刚",
+            accent = MetroData.projectAccents[projects.size % MetroData.projectAccents.size],
+            files = snapshot.files.map { MetroProjectFile(it.name, it.source) },
+        )
+        projects += project
+
+        // 导入的内容立刻落盘，与新建文件一致。
+        project.files.forEach { file ->
+            ProjectStorage.write(storageKey(name, file.name), file.source)
+        }
+
+        dismissImportDialog()
+        enterProject(project)
+        toast("已导入 $name")
+    }
+
+    /** 重名时追加 ` 2`、` 3`…，直到不冲突。 */
+    private fun uniqueProjectName(base: String): String {
+        if (projects.none { it.name == base }) return base
+        var suffix = 2
+        while (projects.any { it.name == "$base $suffix" }) suffix++
+        return "$base $suffix"
+    }
+
+    /** 当前项目导出后的文本；没有项目时为 null。 */
+    fun exportActiveProject(): String? {
+        val project = recentProject ?: return null
+        // 导出前把内存里的内容写一遍，保证导出的就是屏幕上看到的。
+        project.files.forEach { file ->
+            ProjectStorage.write(storageKey(project.name, file.name), file.source)
+        }
+        return encodeProject(project)
+    }
+
+    /** 导出对话框的内容；null 表示对话框没打开。 */
+    var exportText by mutableStateOf<String?>(null)
+        private set
+
+    fun openExportDialog() {
+        val text = exportActiveProject()
+        if (text == null) {
+            toast("没有可导出的项目")
+            return
+        }
+        exportText = text
+    }
+
+    fun dismissExportDialog() {
+        exportText = null
+    }
+
+    /** 把导出文本复制到剪贴板并关闭对话框。 */
+    fun copyExportToClipboard() {
+        val text = exportText ?: return
+        Clipboard.write(text)
+        exportText = null
+        toast("已复制到剪贴板")
+    }
+
+
     /**
      * 编辑当前文件的内容。
      *
@@ -346,6 +629,138 @@ class MetroState(private val scope: CoroutineScope) {
         editorPanel = panel
         // 切到语法树/字节码时按需分析当前文件：等到真要看才编译，输入时不做无用功。
         if (panel != EditorPanel.Source) analyzeActiveFile()
+    }
+
+    // ---- 查找与替换 ------------------------------------------------------
+
+    /** 查找栏是否展开。 */
+    var findOpen by mutableStateOf(false)
+        private set
+
+    var findQuery by mutableStateOf("")
+        private set
+
+    var replaceWith by mutableStateOf("")
+        private set
+
+    /** 区分大小写开关。 */
+    var findCaseSensitive by mutableStateOf(false)
+        private set
+
+    /** 当前选中的命中序号；-1 表示没有。 */
+    var findIndex by mutableStateOf(-1)
+        private set
+
+    fun toggleFindBar() {
+        findOpen = !findOpen
+        if (!findOpen) {
+            findQuery = ""
+            replaceWith = ""
+            findIndex = -1
+        }
+    }
+
+    fun closeFindBar() {
+        findOpen = false
+        findQuery = ""
+        replaceWith = ""
+        findIndex = -1
+    }
+
+    fun updateFindQuery(value: String) {
+        findQuery = value
+        findIndex = -1
+    }
+
+    fun updateReplaceWith(value: String) {
+        replaceWith = value
+    }
+
+    fun toggleFindCaseSensitive() {
+        findCaseSensitive = !findCaseSensitive
+        findIndex = -1
+    }
+
+    /** 当前文件里全部命中，供查找栏显示计数与跳转。 */
+    val findMatches: List<FindMatch>
+        get() {
+            val file = activeFile ?: return emptyList()
+            return editorFindMatches(file.source, findQuery, findCaseSensitive)
+        }
+
+    /** 把光标移到下一个命中，并把该区间设成选区。 */
+    fun findNext(forward: Boolean = true): FindMatch? {
+        val file = activeFile ?: return null
+        val matches = findMatches
+        if (matches.isEmpty()) {
+            findIndex = -1
+            findSelection = null
+            return null
+        }
+        val match = if (findIndex in matches.indices) {
+            val next = findIndex + if (forward) 1 else -1
+            matches[if (next in matches.indices) next else if (forward) 0 else matches.lastIndex]
+        } else {
+            nextMatch(matches, cursorOffset, forward) ?: matches.first()
+        }
+        findIndex = matches.indexOf(match)
+        // 交给编辑区把这段设成选区；界面上因此会滚动并高亮到这一处。
+        findSelection = match.range
+        return match
+    }
+
+    /**
+     * 查找栏请求选中的区间。
+     *
+     * 选区只能由文本域持有，因此这里只是「发一个意图」；
+     * 编辑区观察它并落成真正的选区。每次跳转后立即清空，
+     * 同一条命中连按两次「下一个」也能重新触发定位。
+     */
+    var findSelection by mutableStateOf<androidx.compose.ui.text.TextRange?>(null)
+        private set
+
+    /** 编辑区已采纳该选区，可以把它清掉了。 */
+    fun consumeFindSelection() {
+        findSelection = null
+    }
+
+    /** 用 [replaceWith] 替换当前选中的命中。 */
+    fun replaceCurrentMatch() {
+        val file = activeFile ?: return
+        val matches = findMatches
+        val match = matches.getOrNull(findIndex) ?: return
+        val next = file.source.replaceRange(match.start, match.end, replaceWith)
+        file.source = next
+        persistActiveFile()
+        findIndex = -1
+    }
+
+    /** 替换全部命中。 */
+    fun replaceAllMatches() {
+        val file = activeFile ?: return
+        val matches = findMatches
+        if (matches.isEmpty()) return
+        file.source = replaceAll(file.source, matches, replaceWith)
+        persistActiveFile()
+        findIndex = -1
+        toast("已替换 ${matches.size} 处")
+    }
+
+    /**
+     * 编辑器里收到一个新的选区时同步过来。
+     *
+     * 查找栏跳转要改选区，但选区只能由编辑区自己持有；
+     * 因此这里同时记录「当前选区」，让查找栏能算出下一步该跳到哪。
+     */
+    var cursorOffset by mutableStateOf(0)
+        private set
+
+    fun updateSelection(range: IntRange) {
+        cursorOffset = range.first
+        moveCursor(
+            line = activeFile?.source?.take(range.first)?.count { it == '\n' }?.plus(1) ?: 1,
+            column = 1,
+        )
     }
 
     // ---- 编译器接入 ------------------------------------------------------

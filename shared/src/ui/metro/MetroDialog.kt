@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +36,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
@@ -104,6 +109,50 @@ private fun DialogButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = Metro.BodyText)
+    }
+}
+
+/**
+ * 对话窗里的多行输入框，用于粘贴导入文本。
+ *
+ * 与单行版同一套下划线语汇，只是高度更高并允许内部换行；
+ * 等宽字体让导入的格式一眼可读。
+ */
+@Composable
+fun MetroTextArea(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    minLines: Int = 6,
+) {
+    val interaction = rememberInteractionState()
+    val underline = if (interaction.hovered) Metro.Accent else Metro.TextMuted
+    val colors = LocalLumiColors.current
+    val typography = LocalLumiTypography.current
+
+    Column(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = (minLines * 18).dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = typography.monoSmall.copy(color = Metro.TextMuted),
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = typography.monoSmall.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(Metro.Accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(underline))
     }
 }
 
