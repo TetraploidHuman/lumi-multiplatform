@@ -213,7 +213,7 @@ internal fun runEntry(env: Env, program: CoreProgram) {
 internal fun internalErrorMessage(failure: Throwable): String {
     val kind = failure::class.simpleName ?: "未知错误"
     val message = failure.message.orEmpty()
-    // Kotlin/JVM 与 Kotlin/Native 用 StackOverflowError；Kotlin/JS 的深递归先撞上
+    // Kotlin/JVM 用 StackOverflowError；Kotlin/Wasm 的深递归先撞上
     // JavaScript 引擎的栈上限（RangeError，`simpleName` 拿不到），文案统一成同一句。
     return if (kind == "StackOverflowError" || message.contains("Maximum call stack size exceeded")) {
         "调用栈过深（可能是无限递归）"

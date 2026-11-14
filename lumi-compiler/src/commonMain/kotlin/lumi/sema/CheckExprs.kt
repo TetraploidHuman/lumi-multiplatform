@@ -158,7 +158,7 @@ internal fun checkLambda(
     val body = checkBlock(s, e.body, bodyEnv, resultVar)
     requireUnify(s, resultVar, body.type, e.span, "闭包的返回值")
 
-    // 捕获表是 HashMap；输出顺序必须 **跨平台确定**，否则同一程序在 JVM / Native
+    // 捕获表是 HashMap；输出顺序必须 **跨平台确定**，否则同一程序在 JVM / Wasm
     // 上会打出不同的 Core（黄金转储无法共享）。按「来源槽位 → 目标槽位」排序：
     // 稳定、可读，且与帧内槽位编号的直觉一致。
     val captures = s.frames.first().captures.values

@@ -69,7 +69,8 @@ fun lumiAbs(x: Long): Long {
 
 fun lumiToInt(x: Double): Long {
     // `Long.MAX_VALUE` 不能精确放进 Double，转出来是 2^63；大于等于这个值就不再是 Int。
-    // 消息里不要插值 / 拼接 Double：Kotlin/Native -opt 下会 SIGTRAP（见 r11）。
+    // 消息里不要插值 / 拼接 Double：各平台的默认显示不同（见 diag/Format.kt），
+    // 这样写出来的诊断文案在 JVM 与 Wasm 上会不一致。
     if (!x.isFinite() || x < Long.MIN_VALUE.toDouble() || x >= Long.MAX_VALUE.toDouble()) {
         primitiveTrap("Float64.toInt：超出 Int 范围")
     }

@@ -3,10 +3,10 @@ package lumi.diag
 /**
  * 跨平台的 `Double` 显示。
  *
- * Kotlin/JVM 与 Kotlin/Native 的 `Double.toString()` 采用「最短可往返 + 定点/科学计数阈值」
- * 规则；Kotlin/JS 用的是 JavaScript 的 `Number#toString`，阈值和写法都不同
+ * Kotlin/JVM（含 Android）的 `Double.toString()` 采用「最短可往返 + 定点/科学计数阈值」
+ * 规则；Kotlin/Wasm 最终走到 JavaScript 的 `Number#toString`，阈值和写法都不同
  * （`1.0` 印成 `1`，`1e21` 印成 `1e+21`）。语法树与 Core 转储是共享黄金文件，
- * 所以这里统一按 JVM/Native 的格式输出：
+ * 所以这里统一按 JVM 的格式输出：
  *
  * - `10^-3 <= |v| < 10^7` 用定点（整数部分没有小数点时补 `.0`）；
  * - 其余用科学计数：`1.0E7`、`1.2345678E7`、`1.0E-4`；
