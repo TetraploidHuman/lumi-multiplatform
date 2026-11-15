@@ -26,7 +26,8 @@ class NewFileTest {
      * 测试不关心它，而 `MainScope` 在无 UI 的测试环境里没有 dispatcher。
      */
     private fun stateWithProject(): MetroState {
-        val state = MetroState(CoroutineScope(Dispatchers.Unconfined))
+        // 用内存存储：真实存储是全局的，测试之间会互相看到对方留下的项目。
+        val state = MetroState(CoroutineScope(Dispatchers.Unconfined), InMemoryProjectStore())
         // 建一个空项目并进入它，复现「新建项目之后」的状态。
         state.openNewProjectDialog()
         state.updateNewProjectName("demo")
@@ -106,7 +107,9 @@ class NewFileTest {
 
     @Test
     fun `没有项目时不能创建文件`() {
-        val state = MetroState(CoroutineScope(Dispatchers.Unconfined))
+        // 空存储：没有可恢复的项目，但仍会给出一个 Hello Lumi 示例，
+        // 因此这里断言的是「还没进入任何项目」，而不是「列表为空」。
+        val state = MetroState(CoroutineScope(Dispatchers.Unconfined), InMemoryProjectStore())
         assertNull(state.recentProject)
         state.openNewFileDialog()
         state.updateNewFileName("main.lm")

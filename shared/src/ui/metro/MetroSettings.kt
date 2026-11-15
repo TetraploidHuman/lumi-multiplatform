@@ -42,7 +42,7 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
         Text("Settings", style = Metro.StartGroupTitle)
         Spacer(Modifier.height(4.dp))
         Text(
-            "外观与浏览行为。改动立即生效，仅用于本次会话。",
+            "外观与浏览行为。改动立即生效并会保存。",
             style = Metro.BodyText.copy(color = Metro.TextMuted),
         )
         Spacer(Modifier.height(16.dp))
@@ -52,19 +52,19 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
                 label = "显示隐藏文件",
                 description = "在网格中显示以点开头的条目",
                 checked = state.showHiddenFiles,
-                onCheckedChange = { state.showHiddenFiles = it },
+                onCheckedChange = state::updateShowHiddenFiles,
             )
             MetroToggleRow(
                 label = "缩略图预览",
                 description = "图片显示照片预览而不是类型图标",
                 checked = state.thumbnailsEnabled,
-                onCheckedChange = { state.thumbnailsEnabled = it },
+                onCheckedChange = state::updateThumbnailsEnabled,
             )
             MetroToggleRow(
                 label = "紧凑排布",
                 description = "缩小图块间距，一屏显示更多条目",
                 checked = state.compactSpacing,
-                onCheckedChange = { state.compactSpacing = it },
+                onCheckedChange = state::updateCompactSpacing,
             )
         }
 
@@ -73,9 +73,9 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
         SettingsGroup("操作") {
             MetroToggleRow(
                 label = "删除前确认",
-                description = "删除文件时先弹出确认",
+                description = "删除项目或文件时先弹出确认",
                 checked = state.confirmDelete,
-                onCheckedChange = { state.confirmDelete = it },
+                onCheckedChange = state::updateConfirmDelete,
             )
         }
     }

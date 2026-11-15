@@ -23,4 +23,13 @@ expect object ProjectStorage {
     fun read(key: String): String?
     fun write(key: String, value: String)
     fun remove(key: String)
+
+    /**
+     * 列出所有以 [prefix] 开头的 key。
+     *
+     * 项目列表需要在启动时重建，而重建的依据是「磁盘上存在哪些记录」，
+     * 因此存储层必须能按前缀枚举。没有这个能力时，只能把列表本身
+     * 也塞进一个 key 里——那样一旦两者不同步就会出现「有文件没项目」的孤儿数据。
+     */
+    fun keys(prefix: String): List<String>
 }

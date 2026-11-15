@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.Color
+import org.tetraploid.lumimultiplatform.currentTimeMillis
+import org.tetraploid.lumimultiplatform.localDateLabel
 
 /**
  * 一个项目。
@@ -15,6 +17,13 @@ import androidx.compose.ui.graphics.Color
  *
  * [files] 是可观察的列表：新建文件后标签条要立即多出一个标签，
  * 因此不能是构造后就不再变化的 `List`。
+ *
+ * 名字、说明、语言与强调色都是 `val`：需要改名时用「构造一个新项目、
+ * 搬进原文件列表」的方式替换（见 `MetroState.confirmRenameProject`），
+ * 这样存储里的 key 与卡片上的名字不会出现半新半旧的状态。
+ *
+ * [updatedAt] 是最近改动的时间戳（毫秒）。卡片上显示的「2 小时前」
+ * 由它算出来，因此重启之后不会永远停在写死的那句话上。
  */
 class MetroProject(
     val name: String,
@@ -22,8 +31,8 @@ class MetroProject(
     val summary: String,
     /** 使用的语言，例如 `Kotlin、Gradle`；只列名字，不写占比。 */
     val languages: String,
-    /** 最近改动时间的展示串。 */
-    val updated: String,
+    /** 最近改动时间戳（毫秒）；新建与导入时取当前时间。可变是因为编辑内容要推进它。 */
+    var updatedAt: Long,
     /** 卡片顶部色带与首字标记的颜色。 */
     val accent: Color,
     files: List<MetroProjectFile> = emptyList(),
@@ -38,6 +47,57 @@ class MetroProject(
 
     /** 文件数，卡片右下角显示。 */
     val fileCount: Int get() = files.size
+
+    /** 卡片上显示的时间：「刚刚」「3 小时前」「昨天」… */
+    val updatedLabel: String get() = relativeTimeLabel(updatedAt)
+}
+
+/**
+ * `Color` 的 ARGB 值，供落盘使用。
+ *
+ * 组合式 API 的 `Color.red/green/blue/alpha` 是 0f..1f 的浮点数，
+ * 而存储与导入导出需要的是一串整数，因此统一转成 32 位有符号整数。
+ * `toArgbLong` 与 `fromArgbLong` 必须成对使用，否则颜色会整体偏掉。
+ */
+fun Color.toArgbLong(): Long {
+    val a = (alpha * 255f).toInt().coerceIn(0, 255).toLong()
+    val r = (red * 255f).toInt().coerceIn(0, 255).toLong()
+    val g = (green * 255f).toInt().coerceIn(0, 255).toLong()
+    val b = (blue * 255f).toInt().coerceIn(0, 255).toLong()
+    return (a shl 24) or (r shl 16) or (g shl 8) or b
+}
+
+/** [toArgbLong] 的逆运算；越界值会被夹到合法范围。 */
+fun colorFromArgbLong(value: Long): Color {
+    val a = ((value shr 24) and 0xFF).toInt()
+    val r = ((value shr 16) and 0xFF).toInt()
+    val g = ((value shr 8) and 0xFF).toInt()
+    val b = (value and 0xFF).toInt()
+    return Color(red = r, green = g, blue = b, alpha = a)
+}
+
+/**
+ * 把时间戳换成卡片上的一行短文案。
+ *
+ * 只做「最近多久」这一档就够了：项目卡片不是提交历史，
+ * 用户只需要一个大致的新旧感。超过一周直接给日期，避免「12 天前」这种没人算得清的说法。
+ */
+fun relativeTimeLabel(updatedAt: Long, now: Long = currentTimeMillis()): String {
+    val elapsed = (now - updatedAt).coerceAtLeast(0)
+    val minutes = elapsed / 60_000
+    val hours = minutes / 60
+    val days = hours / 24
+    return when {
+        minutes < 1 -> "刚刚"
+        minutes < 60 -> "$minutes 分钟前"
+        hours < 24 -> "$hours 小时前"
+        days == 1L -> "昨天"
+        days < 7 -> "$days 天前"
+        else -> {
+            val date = localDateLabel(updatedAt)
+            date ?: "$days 天前"
+        }
+    }
 }
 
 /**

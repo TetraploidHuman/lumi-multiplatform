@@ -30,4 +30,14 @@ actual object ProjectStorage {
     actual fun remove(key: String) {
         runCatching { kotlinx.browser.localStorage.removeItem(PREFIX + key) }
     }
+
+    actual fun keys(prefix: String): List<String> {
+        val storage = runCatching { kotlinx.browser.localStorage }.getOrNull() ?: return emptyList()
+        val result = mutableListOf<String>()
+        for (i in 0 until storage.length) {
+            val key = storage.key(i) ?: continue
+            if (key.startsWith(PREFIX + prefix)) result += key.removePrefix(PREFIX)
+        }
+        return result
+    }
 }

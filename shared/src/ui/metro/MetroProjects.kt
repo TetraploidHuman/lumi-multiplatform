@@ -158,7 +158,7 @@ private fun ProjectCard(
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = project.updated,
+                        text = project.updatedLabel,
                         style = Metro.TileLabel.copy(color = Metro.TextMuted),
                         maxLines = 1,
                     )

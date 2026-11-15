@@ -383,10 +383,13 @@ private fun iconFor(kind: MetroFileKind): ImageVector = when (kind) {
 
 /**
  * 单个条目的缩略图：图片显示照片预览，其余显示类型图标。
+ *
+ * [showPreview] 为 false 时连图片也退回类型图标——这是设置页
+ * 「缩略图预览」开关的效果：关掉后网格不再解码任何位图，滚动更轻。
  */
 @Composable
-fun MetroThumbnail(tile: MetroTile) {
-    val res = tile.thumbnail?.let { metroThumbnails[it] }
+fun MetroThumbnail(tile: MetroTile, showPreview: Boolean = true) {
+    val res = tile.thumbnail?.takeIf { showPreview }?.let { metroThumbnails[it] }
     if (res != null) {
         // painterResource 本身按资源缓存，解码后的位图在重排之间复用，
         // 不会每帧重新解码。
@@ -422,6 +425,7 @@ fun MetroThumbnail(tile: MetroTile) {
 fun MetroTileCell(
     tile: MetroTile,
     selected: Boolean,
+    showThumbnail: Boolean = true,
     onSelect: () -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -447,7 +451,7 @@ fun MetroTileCell(
                 ),
             horizontalAlignment = Alignment.Start,
         ) {
-            MetroThumbnail(tile)
+            MetroThumbnail(tile, showPreview = showThumbnail)
             Spacer(Modifier.height(Metro.LabelGap))
             Text(
                 text = tile.name,

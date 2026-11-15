@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.tetraploid.lumimultiplatform.Clipboard
 import org.tetraploid.lumimultiplatform.ProjectStorage
+import org.tetraploid.lumimultiplatform.currentTimeMillis
 import org.tetraploid.lumimultiplatform.lumi.LumiCompilerImpl
 import org.tetraploid.lumimultiplatform.lumi.LumiIssue
 import org.tetraploid.lumimultiplatform.lumi.LumiSource
@@ -37,7 +38,14 @@ enum class NavDirection { None, Forward, Back }
  * 因此「返回到上一个页面」不需要每个页面自己维护。
  */
 @Stable
-class MetroState(private val scope: CoroutineScope) {
+class MetroState(
+    private val scope: CoroutineScope,
+    /**
+     * 项目存档。默认走平台存储；测试注入 [InMemoryProjectStore]，
+     * 因此测试之间不会互相看到对方留下的项目。
+     */
+    private val store: ProjectStore = PlatformProjectStore,
+) {
 
     // ---- 页面 ------------------------------------------------------------
 
@@ -113,14 +121,102 @@ class MetroState(private val scope: CoroutineScope) {
     /**
      * 项目卡片列表。
      *
-     * 新建项目会往这里追加一张卡片，因此它是可变状态；
-     * 初始内容来自 [MetroData.defaultProjects]。
+     * 启动时从存储重建：每个项目一条 `project/<name>` 记录，
+     * 文件内容仍在原来的 `项目名/文件名` 记录里。
+     * 重建失败或存储为空时，退回一个「Hello Lumi」示例项目——
+     * 只给一个，之后完全由用户创建。
      */
     private val projects = mutableStateListOf<MetroProject>().apply {
-        addAll(MetroData.defaultProjects)
+        addAll(loadStoredProjects())
     }
 
     val projectCards: List<MetroProject> get() = projects
+
+    /**
+     * 从存储重建项目列表。
+     *
+     * 每个项目一条 `project/<name>` 记录，记录本身就是完整快照
+     * （含全部文件的当前内容）。读到 v1 时顺手重写成 v2，
+     * 这样下次启动就不用再走兼容分支。
+     */
+    private fun loadStoredProjects(): List<MetroProject> {
+        val loaded = store.keys("project/")
+            .mapNotNull { key -> store.read(key)?.let { key to it } }
+            .mapNotNull { (key, text) ->
+                val decoded = decodeProject(text).getOrNull() ?: return@mapNotNull null
+                // 旧的 v1 记录就地升级：读一次、写一次，之后都是 v2。
+                if (!text.startsWith("$FORMAT_MAGIC\t$FORMAT_VERSION\n")) {
+                    val upgraded = decoded.toProject(0)
+                    store.write(key, encodeProject(upgraded))
+                    upgraded
+                } else {
+                    decoded.toProject(0)
+                }
+            }
+
+        if (loaded.isNotEmpty()) {
+            removeLegacyFileRecords(loaded.map { it.name })
+            return loaded
+        }
+        // 首次启动：给一个示例，之后不再注入默认项目。
+        return listOf(MetroData.helloLumiProject())
+    }
+
+    /**
+     * 删除旧版本遗留的「项目名/文件名」记录。
+     *
+     * v1 时代文件内容单独存一份，与项目快照重复。现在唯一权威是快照，
+     * 这些记录既不会被读取也占空间，因此启动时清理一次。
+     *
+     * [knownProjectNames] 显式传入而不是读 `projects`：这个方法在
+     * `projects` 的初始化过程中被调用，此时那个字段还没赋值。
+     */
+    private fun removeLegacyFileRecords(knownProjectNames: List<String>) {
+        val owners = knownProjectNames.toSet()
+        store.keys("").forEach { key ->
+            if (key.startsWith("project/") || key.startsWith("settings/")) return@forEach
+            // 只有「<已知项目名>/<文件名>」这种形状才删，避免误伤别的记录。
+            val owner = key.substringBefore('/')
+            if ('/' in key && owner in owners) store.remove(key)
+        }
+    }
+
+    /** 把项目快照还原成运行时对象。[fallbackIndex] 用于挑选强调色。 */
+    private fun ProjectSnapshot.toProject(fallbackIndex: Int): MetroProject = MetroProject(
+        name = name,
+        summary = summary.ifEmpty { "尚未添加说明。" },
+        languages = languages.ifEmpty { "Lumi" },
+        updatedAt = updatedAt ?: currentTimeMillis(),
+        accent = accent?.let(::colorFromArgbLong)
+            ?: MetroData.projectAccents[fallbackIndex % MetroData.projectAccents.size],
+        files = files.map { MetroProjectFile(it.name, it.source) },
+    )
+
+    /**
+     * 把一个项目整体写回存储。
+     *
+     * 所有改动（新建、改名、增删文件、编辑内容）都走这里，
+     * 因此不会出现「项目列表更新了但文件没跟上」的中间状态。
+     */
+    private fun persistProject(project: MetroProject) {
+        store.write(projectStorageKey(project.name), encodeProject(project))
+    }
+
+    /** 删除一个项目的存档记录。 */
+    private fun removePersistedProject(name: String) {
+        store.remove(projectStorageKey(name))
+    }
+
+    /**
+     * 把「最近改动时间」推到当前时刻。
+     *
+     * 卡片上的「3 分钟前」由它算出来，因此编辑内容也要更新它，
+     * 否则用户改完代码回到项目页，看到的还是「昨天」。
+     */
+    private fun touch(project: MetroProject) {
+        project.updatedAt = currentTimeMillis()
+        persistProject(project)
+    }
 
     /**
      * 新建项目的对话框是否打开，以及里面正在填写的名字。
@@ -166,11 +262,13 @@ class MetroState(private val scope: CoroutineScope) {
         val project = MetroProject(
             name = name,
             summary = "尚未添加说明。",
-            languages = "Kotlin",
-            updated = "刚刚",
+            languages = "Lumi",
+            updatedAt = currentTimeMillis(),
             accent = MetroData.projectAccents[index % MetroData.projectAccents.size],
         )
         projects += project
+        // 立刻落盘：新建的空项目也要能扛住一次重启。
+        persistProject(project)
         dismissNewProjectDialog()
         toast("已创建 $name")
     }
@@ -255,8 +353,8 @@ class MetroState(private val scope: CoroutineScope) {
         val file = MetroProjectFile(name, newFileTemplate(name))
         project.files += file
         activeFileId = name
-        // 新文件立刻落盘，关掉窗口也不会丢。
-        ProjectStorage.write(storageKey(project.name, name), file.source)
+        // 快照是唯一权威：加进列表之后整项目写一次就够了。
+        persistProject(project)
         dismissNewFileDialog()
         toast("已创建 $name")
     }
@@ -335,12 +433,9 @@ class MetroState(private val scope: CoroutineScope) {
         if (!old.isDirty) replacement.markSaved()
         project.files[index] = replacement
 
-        // 存储里的 key 也跟着换：先写新的再删旧的，避免中途失败丢内容。
-        val previousKey = storageKey(project.name, original)
-        ProjectStorage.write(storageKey(project.name, nextName), replacement.source)
-        ProjectStorage.remove(previousKey)
-
         if (activeFileId == original) activeFileId = nextName
+        // 文件改名后整个项目重写一遍：存档是快照格式，文件列表一变就得刷新它。
+        persistProject(project)
         dismissRenameFileDialog()
         toast("已重命名为 $nextName")
     }
@@ -352,11 +447,11 @@ class MetroState(private val scope: CoroutineScope) {
         if (index < 0) return
 
         project.files.removeAt(index)
-        ProjectStorage.remove(storageKey(project.name, name))
 
         if (activeFileId == name) {
             activeFileId = project.files.firstOrNull()?.name
         }
+        persistProject(project)
         toast("已删除 $name")
     }
 
@@ -394,8 +489,8 @@ class MetroState(private val scope: CoroutineScope) {
     /**
      * 项目改名。
      *
-     * [MetroProject.name] 同样是 val，因此用「构造一个新项目、搬进原文件列表」
-     * 的方式替换。存储里每个文件的 key 都带项目名，因此要逐个搬过去。
+     * [MetroProject.name] 是 val，因此用「构造一个新项目、搬进原文件列表」
+     * 的方式替换。存档与文件记录的 key 都带项目名，因此要逐个搬过去。
      */
     fun confirmRenameProject() {
         if (!canRenameProject) return
@@ -413,33 +508,30 @@ class MetroState(private val scope: CoroutineScope) {
             name = nextName,
             summary = old.summary,
             languages = old.languages,
-            updated = "刚刚",
+            updatedAt = currentTimeMillis(),
             accent = old.accent,
             files = old.files.toList(),
         )
         projects[index] = replacement
 
-        // 每个文件的存储 key 都带项目名，逐个迁移。
-        old.files.forEach { file ->
-            val source = ProjectStorage.read(storageKey(original, file.name)) ?: file.source
-            ProjectStorage.write(storageKey(nextName, file.name), source)
-            ProjectStorage.remove(storageKey(original, file.name))
-        }
+        // 快照的 key 带项目名，因此旧记录删掉、新名字写一份即可。
+        removePersistedProject(original)
+        persistProject(replacement)
 
         if (lastOpenedProject == original) lastOpenedProject = nextName
         dismissRenameProjectDialog()
         toast("已重命名为 $nextName")
     }
 
-    /** 删除项目，连同它的持久化数据。 */
+    /** 删除项目，连同它的存档记录。 */
     fun deleteProject(name: String) {
         val index = projects.indexOfFirst { it.name == name }
         if (index < 0) return
         val project = projects[index]
 
-        project.files.forEach { file ->
-            ProjectStorage.remove(storageKey(project.name, file.name))
-        }
+        // 先删旧版遗留的散文件记录（如果还有），再删快照本身。
+        project.files.forEach { file -> store.remove(storageKey(project.name, file.name)) }
+        removePersistedProject(project.name)
         projects.removeAt(index)
 
         // 删掉的正是当前项目时退回项目页，否则编辑器会停在一个不存在的项目上。
@@ -490,22 +582,27 @@ class MetroState(private val scope: CoroutineScope) {
             importError = error.message ?: "无法解析"
             return
         }
+        // 导入是「把别人的项目搬进来」，空项目没有意义，因此这里单独拦一下。
+        if (snapshot.files.isEmpty()) {
+            importError = "项目里没有文件"
+            return
+        }
 
         val name = uniqueProjectName(snapshot.name)
         val project = MetroProject(
             name = name,
-            summary = "导入的项目。",
-            languages = "Lumi",
-            updated = "刚刚",
-            accent = MetroData.projectAccents[projects.size % MetroData.projectAccents.size],
+            // 导入文本里的元信息优先，缺省时才用兜底文案。
+            summary = snapshot.summary.ifEmpty { "导入的项目。" },
+            languages = snapshot.languages.ifEmpty { "Lumi" },
+            updatedAt = snapshot.updatedAt ?: currentTimeMillis(),
+            accent = snapshot.accent?.let(::colorFromArgbLong)
+                ?: MetroData.projectAccents[projects.size % MetroData.projectAccents.size],
             files = snapshot.files.map { MetroProjectFile(it.name, it.source) },
         )
         projects += project
 
-        // 导入的内容立刻落盘，与新建文件一致。
-        project.files.forEach { file ->
-            ProjectStorage.write(storageKey(name, file.name), file.source)
-        }
+        // 导入的内容立刻落盘：快照就是全部内容，一条记录即可。
+        persistProject(project)
 
         dismissImportDialog()
         enterProject(project)
@@ -523,10 +620,7 @@ class MetroState(private val scope: CoroutineScope) {
     /** 当前项目导出后的文本；没有项目时为 null。 */
     fun exportActiveProject(): String? {
         val project = recentProject ?: return null
-        // 导出前把内存里的内容写一遍，保证导出的就是屏幕上看到的。
-        project.files.forEach { file ->
-            ProjectStorage.write(storageKey(project.name, file.name), file.source)
-        }
+        // 导出的就是内存里这份（每次编辑都已写回快照），因此直接编码即可。
         return encodeProject(project)
     }
 
@@ -567,7 +661,8 @@ class MetroState(private val scope: CoroutineScope) {
     fun updateActiveSource(text: String) {
         val file = activeFile ?: return
         file.source = text
-        persistActiveFile()
+        // 内容变了就把「最近改动」推到当前时刻，卡片上的「3 分钟前」才是真的。
+        recentProject?.let { touch(it) } ?: persistActiveFile()
     }
 
     /** 把当前文件写进平台存储。 */
@@ -580,26 +675,28 @@ class MetroState(private val scope: CoroutineScope) {
 
     private fun persistActiveFile() {
         val project = recentProject ?: return
-        val file = activeFile ?: return
-        ProjectStorage.write(storageKey(project.name, file.name), file.source)
+        // 存档是整项目的快照，文件内容本来就在里面。
+        // 因此这里只写一条记录——不再单独存一份文件，避免两处不一致。
+        persistProject(project)
     }
 
-    /** 存储键：项目名 + 文件名，两个项目里的同名文件不会互相覆盖。 */
+    /**
+     * 旧版本遗留的「项目名/文件名」记录形状。
+     *
+     * 现在只用于清理：`deleteProject` 时顺手删掉同名的历史残留。
+     * 新写入的代码不应再调用它。
+     */
     private fun storageKey(project: String, file: String): String = "$project/$file"
 
     /**
-     * 打开项目时把之前保存过的内容读回来。
+     * 打开项目时确认文件内容就是最近一次保存的状态。
      *
-     * 只在进入项目时做一次：之后内存里的状态就是权威副本，
-     * 每次编辑再写回去。
+     * 快照里已经带着内容，因此这里不需要再读存储；
+     * 保留这个函数是为了维持「进入项目 → 内容就绪」的调用形状，
+     * 同时把「未保存」标记清掉。
      */
     private fun restoreSavedSources(project: MetroProject) {
-        project.files.forEach { file ->
-            ProjectStorage.read(storageKey(project.name, file.name))?.let { saved ->
-                file.source = saved
-                file.markSaved()
-            }
-        }
+        project.files.forEach { it.markSaved() }
     }
 
     // ---- 编辑器的面板与光标 ----------------------------------------------
@@ -835,7 +932,16 @@ class MetroState(private val scope: CoroutineScope) {
 
     /** 某页当前位置的条目，新创建的排在前面。 */
     fun visibleTilesOf(target: MetroPage): List<MetroTile> =
-        locationOf(target).entries.sortedByNewest()
+        locationOf(target).entries.sortedByNewest().filter(::isVisible)
+
+    /**
+     * 按「显示隐藏文件」过滤。
+     *
+     * 约定：名字以点开头的条目算隐藏项，与 Unix 的习惯一致。
+     * 关闭开关时把它们藏起来，打开时全部显示。
+     */
+    private fun isVisible(tile: MetroTile): Boolean =
+        showHiddenFiles || !tile.name.startsWith(".")
 
     /** 当前页的位置、面包屑与条目，供命令栏与底部栏直接读取。 */
     val location: MetroLocation get() = locationOf(page)
@@ -894,12 +1000,176 @@ class MetroState(private val scope: CoroutineScope) {
         commit(trail.step(delta), if (delta < 0) NavDirection.Back else NavDirection.Forward)
     }
 
-    // ---- 设置页的开关 ----------------------------------------------------
+    // ---- 项目页的排序与搜索 ----------------------------------------------
 
+    /** 项目卡片的排序方式。 */
+    var projectSort by mutableStateOf(ProjectSort.Recent)
+        private set
+
+    /** 项目搜索关键词；空表示不过滤。 */
+    var projectQuery by mutableStateOf("")
+        private set
+
+    /** 搜索框是否展开。 */
+    var projectSearchOpen by mutableStateOf(false)
+        private set
+
+    /**
+     * 项目页实际展示的卡片：先按 [projectQuery] 过滤，再按 [projectSort] 排序。
+     *
+     * 过滤与排序都放在这里而不是界面层：界面只负责画，规则只有一份，
+     * 也方便单独测试。
+     */
+    val visibleProjects: List<MetroProject>
+        get() {
+            val filtered = projectQuery.trim().let { query ->
+                if (query.isEmpty()) {
+                    projects.toList()
+                } else {
+                    projects.filter { project ->
+                        project.name.contains(query, ignoreCase = true) ||
+                            project.summary.contains(query, ignoreCase = true)
+                    }
+                }
+            }
+            return when (projectSort) {
+                ProjectSort.Recent -> filtered.sortedByDescending { it.updatedAt }
+                ProjectSort.Name -> filtered.sortedBy { it.name.lowercase() }
+            }
+        }
+
+    /** 切到下一种排序方式。 */
+    fun cycleProjectSort() {
+        projectSort = projectSort.next()
+    }
+
+    fun updateProjectQuery(value: String) {
+        projectQuery = value
+        if (value.isEmpty()) projectSearchOpen = false
+    }
+
+    /** 顶栏的搜索按钮：展开或收起搜索框。 */
+    fun toggleProjectSearch() {
+        projectSearchOpen = !projectSearchOpen
+        if (!projectSearchOpen) projectQuery = ""
+    }
+
+    /**
+     * 四个设置项。
+     *
+     * 每次改动都立刻写回存储：这些是「一次性设定、长期有效」的偏好，
+     * 重启后还回到默认值会让人反复设置。
+     */
     var showHiddenFiles by mutableStateOf(false)
+        private set
     var thumbnailsEnabled by mutableStateOf(true)
+        private set
     var confirmDelete by mutableStateOf(true)
+        private set
     var compactSpacing by mutableStateOf(false)
+        private set
+
+    init {
+        // 设置与项目列表都在构造时恢复，界面拿到的第一帧就是正确状态。
+        loadSettings()
+    }
+
+    fun updateShowHiddenFiles(value: Boolean) {
+        showHiddenFiles = value
+        persistSettings()
+    }
+
+    fun updateThumbnailsEnabled(value: Boolean) {
+        thumbnailsEnabled = value
+        persistSettings()
+    }
+
+    fun updateConfirmDelete(value: Boolean) {
+        confirmDelete = value
+        persistSettings()
+    }
+
+    fun updateCompactSpacing(value: Boolean) {
+        compactSpacing = value
+        persistSettings()
+    }
+
+    /** 从存储恢复设置；没有记录时保持构造函数里的默认值。 */
+    private fun loadSettings() {
+        val text = store.read(SETTINGS_KEY) ?: return
+        text.split('\n').forEach { line ->
+            val sep = line.indexOf('=')
+            if (sep <= 0) return@forEach
+            val value = line.substring(sep + 1) == "true"
+            when (line.substring(0, sep)) {
+                "showHiddenFiles" -> showHiddenFiles = value
+                "thumbnailsEnabled" -> thumbnailsEnabled = value
+                "confirmDelete" -> confirmDelete = value
+                "compactSpacing" -> compactSpacing = value
+            }
+        }
+    }
+
+    private fun persistSettings() {
+        store.write(
+            SETTINGS_KEY,
+            listOf(
+                "showHiddenFiles=$showHiddenFiles",
+                "thumbnailsEnabled=$thumbnailsEnabled",
+                "confirmDelete=$confirmDelete",
+                "compactSpacing=$compactSpacing",
+            ).joinToString("\n"),
+        )
+    }
+
+    /** 恢复默认设置，并把默认值写回存储。 */
+    fun resetSettings() {
+        showHiddenFiles = false
+        thumbnailsEnabled = true
+        confirmDelete = true
+        compactSpacing = false
+        projectSort = ProjectSort.Recent
+        persistSettings()
+        toast("已恢复默认设置")
+    }
+
+    // ---- 删除前的确认 ----------------------------------------------------
+
+    /**
+     * 待确认的删除动作。
+     *
+     * 用一个数据类记住「要删什么」，而不是让界面自己弹确认框：
+     * 这样「删除项目」与「删除文件」共用同一套确认流程，
+     * 而且 `confirmDelete` 关掉时可以直接跳过。
+     */
+    var pendingDelete by mutableStateOf<PendingDelete?>(null)
+        private set
+
+    fun dismissPendingDelete() {
+        pendingDelete = null
+    }
+
+    /** 真正执行待确认的删除。 */
+    fun confirmPendingDelete() {
+        val pending = pendingDelete ?: return
+        pendingDelete = null
+        when (pending) {
+            is PendingDelete.Project -> deleteProject(pending.name)
+            is PendingDelete.File -> deleteFile(pending.name)
+        }
+    }
+
+    /**
+     * 请求删除项目：开启「删除前确认」时先挂起等确认，否则直接删。
+     */
+    fun requestDeleteProject(name: String) {
+        if (confirmDelete) pendingDelete = PendingDelete.Project(name) else deleteProject(name)
+    }
+
+    /** 请求删除文件，规则同上。 */
+    fun requestDeleteFile(name: String) {
+        if (confirmDelete) pendingDelete = PendingDelete.File(name) else deleteFile(name)
+    }
 
     // ---- 选中 ------------------------------------------------------------
 

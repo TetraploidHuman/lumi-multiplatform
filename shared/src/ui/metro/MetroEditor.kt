@@ -82,7 +82,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
                 icon = MetroIcons.Delete,
                 size = 15.dp,
                 enabled = active != null,
-                onClick = { active?.let { state.deleteFile(it.name) } },
+                onClick = { active?.let { state.requestDeleteFile(it.name) } },
             ),
             MetroBarButton(
                 icon = LumiIcons.Run,
@@ -152,6 +152,37 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
 
     if (state.exportText != null) {
         ExportProjectDialog(state)
+    }
+
+    DeleteConfirmDialog(state)
+}
+
+/**
+ * 删除确认对话框。
+ *
+ * 项目与文件共用这一个：状态层用 [PendingDelete] 区分要删的是什么，
+ * 这里只负责把名字和后果说清楚。
+ */
+@Composable
+private fun DeleteConfirmDialog(state: MetroState) {
+    val pending = state.pendingDelete ?: return
+    val label = when (pending) {
+        is PendingDelete.Project -> "项目「${pending.name}」"
+        is PendingDelete.File -> "文件「${pending.name}」"
+    }
+
+    MetroDialog(
+        title = "删除确认",
+        confirmLabel = "删除",
+        onConfirm = state::confirmPendingDelete,
+        onDismiss = state::dismissPendingDelete,
+    ) {
+        Text("确定要删除$label 吗？", style = Metro.BodyText)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "此操作不可撤销。可以在设置页关闭「删除前确认」。",
+            style = Metro.TileLabel.copy(color = Metro.TextMuted),
+        )
     }
 }
 

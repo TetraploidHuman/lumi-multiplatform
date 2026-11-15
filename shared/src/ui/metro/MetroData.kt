@@ -2,6 +2,7 @@ package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import org.tetraploid.lumimultiplatform.currentTimeMillis
 
 /**
  * Metroversal 网格里显示的一个文件系统条目。
@@ -355,48 +356,21 @@ object MetroData {
      *
      * 运行时的新增由 [MetroState] 维护的可变列表负责，这里只提供初始内容。
      */
-    val defaultProjects: List<MetroProject> = listOf(
-        MetroProject(
-            name = "Lumi",
-            summary = "Lumi 语言的主仓库：词法、语法、字节码与虚拟机。",
-            languages = "Kotlin、Lumi",
-            updated = "2 小时前",
-            accent = Color(0xFF4A9BD8),
-            files = listOf(
-                lumiFile("main.lumi"),
-                lumiFile("lexer.lumi"),
-                lumiFile("parser.lumi"),
-                lumiFile("bytecode.lumi"),
-                lumiFile("vm.lumi"),
-                lumiFile("stdlib.lumi"),
-            ),
-        ),
-        MetroProject(
-            name = "lumi-compiler",
-            summary = "独立编译器：代码生成、优化与链接。",
-            languages = "Kotlin、Gradle",
-            updated = "昨天",
-            accent = Color(0xFF39825A),
-            files = listOf(
-                lumiFile("Codegen.kt"),
-                lumiFile("Optimizer.kt"),
-                lumiFile("Linker.kt"),
-                lumiFile("build.gradle.kts"),
-            ),
-        ),
-        MetroProject(
-            name = "lumi-editor",
-            summary = "编辑器界面：Metro 外壳与代码高亮。",
-            languages = "Kotlin、TOML",
-            updated = "3 天前",
-            accent = Color(0xFF7160E8),
-            files = listOf(
-                lumiFile("MetroChrome.kt"),
-                lumiFile("MetroState.kt"),
-                lumiFile("CodeEditor.kt"),
-                lumiFile("Highlighter.kt"),
-            ),
-        ),
+    /**
+     * 首次启动时给出的唯一示例项目。
+     *
+     * 之后完全由用户创建：新建、导入都不会再注入默认内容，
+     * 因此「项目页里有一堆不是自己建的项目」这种困扰不会出现。
+     *
+     * 时间戳取启动时刻，卡片上显示「刚刚」。
+     */
+    fun helloLumiProject(): MetroProject = MetroProject(
+        name = "Hello Lumi",
+        summary = "一个最小可运行示例：打印、算术与函数调用。",
+        languages = "Lumi",
+        updatedAt = currentTimeMillis(),
+        accent = Color(0xFF4A9BD8),
+        files = listOf(lumiFile("main.lumi")),
     )
 
     /** 一个带示例源码的项目文件。 */

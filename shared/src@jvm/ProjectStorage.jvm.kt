@@ -28,6 +28,9 @@ actual object ProjectStorage {
         save(load() - key)
     }
 
+    actual fun keys(prefix: String): List<String> =
+        load().keys.filter { it.startsWith(prefix) }
+
     /** 读出整张表；文件不存在或读失败时返回空表，而不是抛异常。 */
     private fun load(): Map<String, String> {
         if (!store.isFile) return emptyMap()

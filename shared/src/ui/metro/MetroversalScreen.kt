@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.imageResource
+import org.tetraploid.lumimultiplatform.AppWindow
 import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
 import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
@@ -161,6 +162,8 @@ private fun PageContent(state: MetroState) {
 private fun ProjectListPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.Projects.title,
+        // 标题右侧显示当前排序方式：切换是循环的，写出来才知道现在按什么排。
+        subtitle = state.projectSort.label,
         buttons = listOf(
             MetroBarButton(MetroIcons.Plus, 15.dp, onClick = state::openNewProjectDialog),
             MetroBarButton(
@@ -173,19 +176,52 @@ private fun ProjectListPage(state: MetroState) {
                 icon = MetroIcons.Sort,
                 size = 18.dp,
                 dividerBefore = true,
-                onClick = { state.placeholder("按名称排序") },
+                onClick = state::cycleProjectSort,
             ),
-            MetroBarButton(MetroIcons.ListView, 16.dp) { state.placeholder("列表视图") },
-            MetroBarButton(MetroIcons.Search, 18.dp) { state.placeholder("搜索项目") },
+            MetroBarButton(
+                icon = MetroIcons.Search,
+                size = 18.dp,
+                onClick = state::toggleProjectSearch,
+            ),
         ),
     ) {
+        // 搜索框：只在点过搜索按钮后占一行，不挤占默认视图。
+        if (state.projectSearchOpen) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Metro.GridLeft, vertical = 6.dp),
+            ) {
+                MetroTextField(
+                    value = state.projectQuery,
+                    onValueChange = state::updateProjectQuery,
+                    placeholder = "搜索项目名或说明",
+                )
+            }
+        }
+
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            MetroProjectGrid(
-                projects = state.projectCards,
-                onOpen = state::enterProject,
-                onRename = { project -> state.openRenameProjectDialog(project.name) },
-                onDelete = { project -> state.deleteProject(project.name) },
-            )
+            val visible = state.visibleProjects
+            if (visible.isEmpty()) {
+                // 搜索无结果时说明原因，而不是留一片空白。
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (state.projectQuery.isBlank()) {
+                            "还没有项目。点右上角的加号新建一个。"
+                        } else {
+                            "没有匹配「${state.projectQuery}」的项目。"
+                        },
+                        style = Metro.BodyText.copy(color = Metro.TextMuted),
+                    )
+                }
+            } else {
+                MetroProjectGrid(
+                    projects = visible,
+                    onOpen = state::enterProject,
+                    onRename = { project -> state.openRenameProjectDialog(project.name) },
+                    onDelete = { project -> state.requestDeleteProject(project.name) },
+                )
+            }
         }
     }
 
@@ -199,6 +235,27 @@ private fun ProjectListPage(state: MetroState) {
 
     if (state.importOpen) {
         ImportProjectDialog(state)
+    }
+
+    ProjectDeleteConfirmDialog(state)
+}
+
+/** 项目页的删除确认；与编辑器里的文件删除共用同一个待确认状态。 */
+@Composable
+private fun ProjectDeleteConfirmDialog(state: MetroState) {
+    val pending = state.pendingDelete as? PendingDelete.Project ?: return
+    MetroDialog(
+        title = "删除确认",
+        confirmLabel = "删除",
+        onConfirm = state::confirmPendingDelete,
+        onDismiss = state::dismissPendingDelete,
+    ) {
+        Text("确定要删除项目「${pending.name}」吗？", style = Metro.BodyText)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "项目里的所有文件都会一起删除，此操作不可撤销。",
+            style = Metro.TileLabel.copy(color = Metro.TextMuted),
+        )
     }
 }
 
@@ -300,9 +357,9 @@ private fun StartMenuPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.StartMenu.title,
         buttons = listOf(
-            MetroBarButton(MetroIcons.Lightning, 15.dp) { state.placeholder("高效工作") },
-            MetroBarButton(MetroIcons.ImageView, 16.dp) { state.placeholder("浏览") },
-            MetroBarButton(MetroIcons.Refresh, 17.dp, dividerBefore = true, onClick = state::refresh),
+            // 只保留真正有行为的按钮；「高效工作」「浏览」没有后端，
+            // 与其留一个点了只弹提示的图标，不如不显示。
+            MetroBarButton(MetroIcons.Refresh, 17.dp, onClick = state::refresh),
         ),
     ) {
         Column(
@@ -331,9 +388,8 @@ private fun AboutPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.About.title,
         buttons = listOf(
-            MetroBarButton(MetroIcons.FileText, 16.dp) { state.placeholder("文档") },
-            MetroBarButton(MetroIcons.Network, 16.dp) { state.placeholder("仓库") },
-            MetroBarButton(MetroIcons.Mail, 16.dp, dividerBefore = true) { state.placeholder("反馈") },
+            // 文档、仓库、反馈都需要外部链接或网络，当前没有接入，
+            // 因此这一页不放按钮，只把信息陈列出来。
         ),
     ) {
         Column(
@@ -358,15 +414,18 @@ private fun AboutPage(state: MetroState) {
 /**
  * 设置页：外观与浏览行为。
  *
- * 命令面是「改完怎么办」：恢复默认、清空数据。开关本身在内容里。
+ * 命令面是「改完怎么办」：恢复默认。开关本身在内容里。
  */
 @Composable
 private fun SettingsPage(state: MetroState) {
     MetroPageScaffold(
         title = MetroPage.Settings.title,
         buttons = listOf(
-            MetroBarButton(MetroIcons.Refresh, 17.dp) { state.placeholder("恢复默认设置") },
-            MetroBarButton(MetroIcons.Sort, 18.dp, dividerBefore = true) { state.placeholder("重置排序") },
+            MetroBarButton(
+                icon = MetroIcons.Refresh,
+                size = 17.dp,
+                onClick = state::resetSettings,
+            ),
         ),
     ) {
         MetroSettingsPane(state, Modifier.weight(1f).fillMaxWidth())
@@ -460,12 +519,16 @@ private fun CaptionBar(state: MetroState) {
 
         WallpaperLabel(state)
         Spacer(Modifier.weight(1f))
-        MetroWindowButtons(
-            onMinimize = { state.placeholder("最小化") },
-            onMaximize = { state.placeholder("最大化") },
-            onRestore = { state.placeholder("还原") },
-            onClose = { state.placeholder("关闭") },
-        )
+        // 只有真正能控制窗口的平台才显示这三个按钮：
+        // 浏览器与 Android 上它们点了不会有任何反应，不如不显示。
+        if (AppWindow.supportsControls) {
+            MetroWindowButtons(
+                onMinimize = AppWindow::minimize,
+                onMaximize = AppWindow::toggleMaximize,
+                onRestore = AppWindow::toggleMaximize,
+                onClose = AppWindow::close,
+            )
+        }
     }
 }
 
@@ -531,6 +594,9 @@ private fun MetroTileGrid(state: MetroState, page: MetroPage, trailKey: Pair<Met
                 tiles = tiles,
                 columns = columns,
                 selectedTile = state.selectedTile,
+                // 缩略图与紧凑排布都只是渲染层的偏好，直接传下去即可。
+                showThumbnails = state.thumbnailsEnabled,
+                compact = state.compactSpacing,
                 onSelect = { state.selectedTile = it },
                 onOpen = state::openTile,
             )
@@ -544,6 +610,8 @@ private fun MetroTileRows(
     tiles: List<MetroTile>,
     columns: Int,
     selectedTile: String?,
+    showThumbnails: Boolean,
+    compact: Boolean,
     onSelect: (String) -> Unit,
     onOpen: (MetroTile) -> Unit,
 ) {
@@ -553,19 +621,25 @@ private fun MetroTileRows(
         }
         return
     }
+    // 紧凑排布把行列间距压到默认的一半，一屏因此能多放一行一列。
+    val gap = if (compact) Metro.TileGap / 2 else Metro.TileGap
+    val cellHeight = if (compact) Metro.CellHeight - 8.dp else Metro.CellHeight
+
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         MetroReflowGrid(
             items = tiles,
             key = { it.name },
             columns = columns,
             cellWidth = Metro.TileWidth,
-            cellHeight = Metro.CellHeight,
+            cellHeight = cellHeight,
             modifier = Modifier.fillMaxWidth(),
             leading = Metro.GridLeft,
+            gap = gap,
         ) { tile ->
             MetroTileCell(
                 tile = tile,
                 selected = selectedTile == tile.name,
+                showThumbnail = showThumbnails,
                 onSelect = { onSelect(tile.name) },
                 onOpen = { onOpen(tile) },
             )

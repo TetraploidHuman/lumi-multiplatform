@@ -34,6 +34,8 @@ actual object ProjectStorage {
         save(load() - key)
     }
 
+    actual fun keys(prefix: String): List<String> = load().keys.filter { it.startsWith(prefix) }
+
     private fun load(): Map<String, String> {
         val file = store ?: return emptyMap()
         if (!file.isFile) return emptyMap()

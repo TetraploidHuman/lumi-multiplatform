@@ -2,6 +2,7 @@ package org.tetraploid.lumimultiplatform.ui.metro
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -22,9 +23,9 @@ class ProjectFormatTest {
 
     private fun asProject(snapshot: ProjectSnapshot) = MetroProject(
         name = snapshot.name,
-        summary = "",
-        languages = "",
-        updated = "",
+        summary = snapshot.summary,
+        languages = snapshot.languages,
+        updatedAt = snapshot.updatedAt ?: 0L,
         accent = Metro.Accent,
         files = snapshot.files.map { MetroProjectFile(it.name, it.source) },
     )
@@ -33,7 +34,37 @@ class ProjectFormatTest {
     fun encodeThenDecodeRoundTrips() {
         val original = snapshot()
         val decoded = decodeProject(encodeProject(asProject(original))).getOrThrow()
-        assertEquals(original, decoded)
+        // 强调色与时间戳由 encode 从项目对象上取，snapshot 里没有这两个字段，
+        // 因此只比较「名字 + 文件」这部分。
+        assertEquals(original.name, decoded.name)
+        assertEquals(original.files, decoded.files)
+    }
+
+    @Test
+    fun metadataSurvivesTheRoundTrip() {
+        val project = MetroProject(
+            name = "WithMeta",
+            summary = "一句话说明",
+            languages = "Lumi、Kotlin",
+            updatedAt = 1_700_000_000_000,
+            accent = colorFromArgbLong(0xFF4A9BD8),
+            files = listOf(MetroProjectFile("a.lumi", "val a = 1")),
+        )
+        val decoded = decodeProject(encodeProject(project)).getOrThrow()
+        assertEquals("一句话说明", decoded.summary)
+        assertEquals("Lumi、Kotlin", decoded.languages)
+        assertEquals(1_700_000_000_000, decoded.updatedAt)
+        assertEquals(0xFF4A9BD8, decoded.accent)
+    }
+
+    @Test
+    fun versionOneStillLoads() {
+        // v1 没有元信息字段，旧存档必须还能读回来。
+        val legacy = "lumi-project\t1\nname\tOld\nfile\ta.lumi\nval a = 1\n"
+        val decoded = decodeProject(legacy).getOrThrow()
+        assertEquals("Old", decoded.name)
+        assertEquals("val a = 1", decoded.files.single().source)
+        assertNull(decoded.accent)
     }
 
     @Test
@@ -58,9 +89,12 @@ class ProjectFormatTest {
     }
 
     @Test
-    fun aProjectWithoutFilesIsRejected() {
-        val result = decodeProject("lumi-project\t1\nname\tEmpty\n")
-        assertTrue(result.isFailure)
+    fun anEmptyProjectStillDecodes() {
+        // 新建的项目默认没有文件，存档必须能读回这种状态，
+        // 否则「刚建的项目重启后消失」。
+        val decoded = decodeProject("lumi-project\t1\nname\tEmpty\n").getOrThrow()
+        assertEquals("Empty", decoded.name)
+        assertTrue(decoded.files.isEmpty())
     }
 
     @Test
