@@ -173,6 +173,40 @@ object Metro {
         color = Color(0xFFFFFFFF),
     )
 
+    // ---- 项目磁贴
+
+    /**
+     * 磁贴标题。
+     *
+     * 系统开始屏幕的磁贴标题是版面里最重的一档，比正文明显大。
+     * 这里用 15sp 半粗，配合两行折行，长项目名也能读全。
+     */
+    val TileTitle = TextStyle(
+        fontFamily = sans,
+        fontSize = 15.sp,
+        lineHeight = 18.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        color = TextPrimary,
+    )
+
+    /** 磁贴正文：说明文字，比标题弱一档，略微透明。 */
+    val TileBody = TextStyle(
+        fontFamily = sans,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        color = Color(0xCCFFFFFF),
+    )
+
+    /** 磁贴元信息：语言与时间，三级层次里最弱的一档。 */
+    val TileMeta = TextStyle(
+        fontFamily = sans,
+        fontSize = 10.sp,
+        color = Color(0x99FFFFFF),
+    )
+
+    /** 磁贴操作按钮的底衬：比常规悬停更明显，因为它压在彩色底板上。 */
+    val TileActionWash = Color(0x33FFFFFF)
+
     /** 图标位于彩色图块上，因此使用纯白或极浅色。 */
     val StartGlyphTint = Color(0xFFFFFFFF)
 }
