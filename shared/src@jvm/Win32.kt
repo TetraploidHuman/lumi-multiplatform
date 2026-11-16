@@ -36,6 +36,12 @@ internal interface User32Ex : User32 {
     /** 让出鼠标捕获，`WM_NCLBUTTONDOWN` 之前必须调一次。 */
     fun ReleaseCapture(): Boolean
 
+    /** 抓住鼠标，抬起前才能可靠地收到移动与抬起事件。 */
+    fun SetCapture(hWnd: HWND): HWND
+
+    /** 系统设置的双击间隔（毫秒）。 */
+    fun GetDoubleClickTime(): Int
+
     /** 第一个子窗口；Skia 画布就是它。 */
     fun GetWindow(hWnd: HWND, command: UINT): HWND
     companion object {

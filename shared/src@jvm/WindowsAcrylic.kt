@@ -15,6 +15,7 @@ import com.sun.jna.platform.win32.WinUser
 import com.sun.jna.platform.win32.WinUser.WindowProc
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import kotlin.math.abs
 
 /**
  * Windows 上的亚克力背景与自绘标题栏。
@@ -60,7 +61,11 @@ internal object WindowsAcrylic {
      * `init` 回调发生在窗口显示之前，那时 `windowHandle` 还取不到，所以等
      * `windowOpened`——它由 AWT 在窗口真正显示后派发，比轮询更准也更省。
      */
-    fun install(window: ComposeWindow, onMaximizeChanged: (Boolean) -> Unit) {
+    fun install(
+        window: ComposeWindow,
+        onMaximizeChanged: (Boolean) -> Unit,
+        onCaptionDoubleClick: () -> Unit,
+    ) {
         if (!isAvailable) return
 
         val takeOver: (ComposeWindow) -> Unit = { target ->
@@ -72,7 +77,8 @@ internal object WindowsAcrylic {
             // 顶层窗口的 WM_NCHITTEST 根本不会被问到。
             frameProc = FrameProc(handle, onMaximizeChanged).also { it.install() }
             handle.firstChild()?.let { canvas ->
-                canvasProc = CanvasProc(canvas, handle).also { it.install() }
+                canvasProc = CanvasProc(canvas, handle, onDoubleClick = onCaptionDoubleClick)
+                    .also { it.install() }
             }
 
             applyBackdrop(handle)
@@ -228,20 +234,33 @@ internal object WindowsAcrylic {
 /**
  * 装在 Skia 画布上的窗口过程。
  *
- * 画布盖满客户区，鼠标按下先命中它，所以「按住标题栏拖动」这件事必须在它这一层
- * 拦下来：判出落在标题栏内之后，把控制权交给顶层窗口的移动循环
- * （`WM_NCLBUTTONDOWN` + `HTCAPTION`），拖动、双击最大化、贴边吸附因此全部由系统完成，
- * 应用里没有一行手势代码。
+ * 画布盖满客户区，鼠标按下先命中它，所以标题栏上的按下必须在这里拦下来。
  *
- * 标题栏区域从 [WindowsAcrylic.captionRect] 读，坐标是客户区物理像素；
- * 画布与客户区原点重合，可以直接比较。
+ * 按下不能立刻交给系统移动循环：`WM_NCLBUTTONDOWN` 会一直阻塞到松开，
+ * 第二次点击就被那个循环吞掉了，双击永远到不了这里。因此改成先记下这次按下，
+ * 等指针真的移动超过 [dragThreshold] 才把控制权交给系统——那时才确定用户是在拖，
+ * 双击与单击因此都能正确分辨。
  */
 private class CanvasProc(
     private val target: HWND,
     private val frame: HWND,
+    private val onDoubleClick: () -> Unit,
 ) : WindowProc {
 
     private var original: Pointer? = null
+
+    /** 上一次按下是否还停留在「可能双击」的判定里。 */
+    private var pendingPress = false
+
+    private var dragging = false
+
+    private var pressX = 0
+    private var pressY = 0
+
+    /** 上一次点击的时间与位置，用来自己判双击。 */
+    private var lastClickMillis = 0L
+    private var lastClickX = 0
+    private var lastClickY = 0
 
     fun install() {
         original = User32Ex.INSTANCE.SetWindowLongPtr(
@@ -252,26 +271,78 @@ private class CanvasProc(
     }
 
     override fun callback(hwnd: HWND, msg: Int, wParam: WPARAM, lParam: LPARAM): LRESULT {
-        // 只接管「按下」和「双击」：双击由系统切换最大化/还原，按下起移动循环。
-        // 画布盖满客户区，鼠标事件先到它手上，顶层窗口永远收不到，所以两者都必须在这里转交。
-        val nonClient = when (msg) {
-            WinMsg.WM_LBUTTONDOWN -> WinMsg.WM_NCLBUTTONDOWN
-            WinMsg.WM_LBUTTONDBLCLK -> WinMsg.WM_NCLBUTTONDBLCLK
-            else -> null
+        when (msg) {
+            WinMsg.WM_LBUTTONDOWN -> {
+                if (!WindowsAcrylic.isCaptionPoint(lParam)) return forward(hwnd, msg, wParam, lParam)
+                val (x, y) = pointOf(lParam)
+                pressX = x
+                pressY = y
+                pendingPress = true
+                dragging = false
+                // 抓住鼠标，才能在松开前拿到移动与抬起。
+                User32Ex.INSTANCE.SetCapture(hwnd)
+                return LRESULT(0)
+            }
+
+            WinMsg.WM_MOUSEMOVE -> {
+                if (!pendingPress || dragging) return forward(hwnd, msg, wParam, lParam)
+                val (x, y) = pointOf(lParam)
+                if (abs(x - pressX) < dragThreshold && abs(y - pressY) < dragThreshold) {
+                    return LRESULT(0)
+                }
+                // 确认是在拖动：让出捕获，把控制权交给系统的移动循环。
+                dragging = true
+                pendingPress = false
+                User32Ex.INSTANCE.ReleaseCapture()
+                User32Ex.INSTANCE.SendMessage(
+                    frame,
+                    WinMsg.WM_NCLBUTTONDOWN,
+                    WPARAM(HitTest.HTCAPTION.value.toLong()),
+                    LPARAM(0),
+                )
+                return LRESULT(0)
+            }
+
+            WinMsg.WM_LBUTTONUP -> {
+                if (!pendingPress || dragging) return forward(hwnd, msg, wParam, lParam)
+                pendingPress = false
+                User32Ex.INSTANCE.ReleaseCapture()
+                // 没有移动过，这次点击要么结束一次双击，要么是一次新的单击。
+                val now = System.currentTimeMillis()
+                val (x, y) = pointOf(lParam)
+                val withinTime = now - lastClickMillis <= User32Ex.INSTANCE.GetDoubleClickTime()
+                val withinSlop = abs(x - lastClickX) <= doubleClickSlop &&
+                    abs(y - lastClickY) <= doubleClickSlop
+                if (withinTime && withinSlop) {
+                    lastClickMillis = 0L
+                    onDoubleClick()
+                } else {
+                    lastClickMillis = now
+                    lastClickX = x
+                    lastClickY = y
+                }
+                return LRESULT(0)
+            }
         }
-        if (nonClient != null && WindowsAcrylic.isCaptionPoint(lParam)) {
-            // 让出鼠标捕获，系统才会接受这次移动循环。
-            User32Ex.INSTANCE.ReleaseCapture()
-            User32Ex.INSTANCE.SendMessage(
-                frame,
-                nonClient,
-                WPARAM(HitTest.HTCAPTION.value.toLong()),
-                LPARAM(0),
-            )
-            return LRESULT(0)
-        }
+        return forward(hwnd, msg, wParam, lParam)
+    }
+
+    private fun forward(hwnd: HWND, msg: Int, wParam: WPARAM, lParam: LPARAM): LRESULT {
         val proc = original ?: return LRESULT(0)
         return User32Ex.INSTANCE.CallWindowProc(proc, hwnd, msg, wParam, lParam)
+    }
+
+    private fun pointOf(lParam: LPARAM): Pair<Int, Int> {
+        val packed = lParam.toInt()
+        return packed.toShort().toInt() to (packed shr 16).toShort().toInt()
+    }
+
+    private companion object {
+        /** 超过这个位移才算拖动，避免手抖把单击变成移动。 */
+        const val dragThreshold = 4
+
+        /** 双击的两次点击落点容差。 */
+        const val doubleClickSlop = 6
     }
 }
 
@@ -305,14 +376,12 @@ internal object WinMsg {
     /** 非客户区的左键按下：把命中码放进 `wParam` 发给窗口，系统就会起移动/拉伸循环。 */
     const val WM_NCLBUTTONDOWN = 0x00A1
 
-    /** 非客户区的左键双击：`HTCAPTION` 上就是「最大化 / 还原」。 */
-    const val WM_NCLBUTTONDBLCLK = 0x00A3
-
     /** 客户区的左键按下：画布在这里判出标题栏，再把控制权交给系统。 */
     const val WM_LBUTTONDOWN = 0x0201
 
-    /** 客户区的左键双击：同理，交给系统切换最大化。 */
-    const val WM_LBUTTONDBLCLK = 0x0203
+    const val WM_LBUTTONUP = 0x0202
+
+    const val WM_MOUSEMOVE = 0x0200
 }
 
 /**
