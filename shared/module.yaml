@@ -27,6 +27,11 @@ dependencies:
 dependencies@android:
   - $compose.uiTooling
 
+# 亚克力背景与窗口拖动要走 Win32，Compose 没有对应入口，只有桌面端用得上。
+dependencies@jvm:
+  - $libs.jna
+  - $libs.jna.platform
+
 settings:
   compose:
     enabled: true

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
+import org.tetraploid.lumimultiplatform.AppWindow
+import org.tetraploid.lumimultiplatform.captionDragRegion
 import org.tetraploid.lumimultiplatform.ui.design.InteractionState
 import org.tetraploid.lumimultiplatform.ui.design.pressable
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
@@ -327,25 +329,63 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
 
 // ---- 标题栏
 
-/** 标题栏右侧的窗口按钮。 */
+/**
+ * 应用自己画的窗口标题栏。
+ *
+ * 去掉原生标题栏之后，这条栏就是唯一的标题栏，因此每个页面都共用它，
+ * 切换页面时按钮不会跳位。
+ *
+ * 中间的空白由 [AppWindow.captionDragRegion] 交给系统做命中测试：
+ * 在支持的平台上，按住拖动、双击最大化、拖到屏幕边缘吸附全部是原生行为。
+ *
+ * @param leading 标题栏左侧的内容，一般是标题或面包屑
+ */
+@Composable
+fun MetroCaptionBar(
+    modifier: Modifier = Modifier,
+    leading: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().height(Metro.TitleHeight).background(Metro.ChromeBg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).fillMaxHeight().captionDragRegion(),
+            verticalAlignment = Alignment.CenterVertically,
+            content = leading,
+        )
+        if (AppWindow.supportsControls) {
+            MetroWindowButtons(
+                isMaximized = AppWindow.isMaximized,
+                onMinimize = AppWindow::minimize,
+                onToggleMaximize = AppWindow::toggleMaximize,
+                onClose = AppWindow::close,
+            )
+        }
+    }
+}
+
+/**
+ * 标题栏右侧的窗口按钮。
+ *
+ * 和真正的 Windows 一样只有三个：最大化与还原共用同一个位置，
+ * 由窗口状态决定画哪个。
+ */
 @Composable
 fun MetroWindowButtons(
+    isMaximized: Boolean,
     onMinimize: () -> Unit,
-    onMaximize: () -> Unit,
-    onRestore: () -> Unit,
+    onToggleMaximize: () -> Unit,
     onClose: () -> Unit,
 ) {
-    // 前三个共用普通悬停底色，关闭按钮用 Windows 的红色实心。
-    val buttons = listOf(
-        MetroIcons.Minimize to onMinimize,
-        MetroIcons.Maximize to onMaximize,
-        MetroIcons.Restore to onRestore,
-        MetroIcons.Close to onClose,
-    )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        buttons.forEachIndexed { index, (icon, onClick) ->
-            WindowButton(icon, onClick, dangerous = index == buttons.lastIndex)
+        WindowButton(MetroIcons.Minimize, onMinimize)
+        if (isMaximized) {
+            WindowButton(MetroIcons.Restore, onToggleMaximize)
+        } else {
+            WindowButton(MetroIcons.Maximize, onToggleMaximize)
         }
+        WindowButton(MetroIcons.Close, onClose, dangerous = true)
     }
 }
 

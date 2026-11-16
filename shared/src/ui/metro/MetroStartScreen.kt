@@ -42,14 +42,20 @@ fun MetroStartScreen(
     Box(modifier.fillMaxSize()) {
         MetroWallpaperBackground(wallpaper)
 
-        // 一层浅色遮罩让图块在明亮壁纸上依然清晰，
-        // 参考图也是这么把照片稍微压暗的。
-        Box(Modifier.fillMaxSize().background(Color(0x26000000)))
+        // 一层浅色遮罩让图块在明亮壁纸上依然清晰，参考图也是这么把照片稍微压暗的。
+        // 系统自己画亚克力时跳过：遮罩会把模糊一起压暗，还会让 tint 出现色差。
+        if (!systemBackdropSupported) {
+            Box(Modifier.fillMaxSize().background(Color(0x26000000)))
+        }
 
-        StartContent(
-            groupTitles = listOf("高效工作", "浏览"),
-            modifier = Modifier.fillMaxSize(),
-        )
+        Column(Modifier.fillMaxSize()) {
+            // 和文件浏览器共用同一条标题栏，切换页面时按钮因此不会跳位。
+            MetroCaptionBar()
+            StartContent(
+                groupTitles = listOf("高效工作", "浏览"),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        }
     }
 }
 

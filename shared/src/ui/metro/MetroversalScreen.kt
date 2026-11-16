@@ -36,8 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.imageResource
-import org.tetraploid.lumimultiplatform.AppWindow
-import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
 import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 
@@ -441,17 +437,14 @@ private fun AcrylicNavPanel(
     width: Dp,
     collapse: Float,
 ) {
+    // 系统画出亚克力时面板让出背景，模糊才透得出来；同时垫一层 alpha 1 的底，
+    // 否则分层窗口里这块区域会点击穿透。其它平台面板自己对壁纸做一次模糊。
     Box(
         modifier = Modifier
             .width(width)
             .fillMaxHeight()
             .clipToBounds()
-            .drawBehind {
-                drawAcrylic(
-                    rect = Rect(0f, 0f, size.width, size.height),
-                    wallpaper = wallpaper,
-                )
-            },
+            .acrylicSurface(wallpaper),
     ) {
         Column(Modifier.fillMaxSize()) {
             // 汉堡按钮在侧栏自己的顶部：它只影响侧栏，因此不属于横跨全宽的标题栏。
@@ -494,42 +487,28 @@ private fun AcrylicNavPanel(
 @Composable
 private fun CaptionBar(state: MetroState) {
     val navigate = LocalNavigate.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(Metro.TitleHeight)
-            .background(Metro.ChromeBg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 返回箭头固定在标题栏最左侧。
-        //
-        // 优先级：先退回项目卡片列表（若正停在某个项目里），
-        // 再沿页面栈回退，最后退回开始屏幕。
-        MetroCell(
-            modifier = Modifier.size(48.dp, Metro.TitleHeight),
-            onClick = {
-                when {
-                    state.canGoBackPage -> state.goBackPage()
-                    else -> navigate(LumiDestination.Start)
-                }
-            },
-        ) {
-            MetroIcon(MetroIcons.Back, 14.dp, Metro.TextPrimary)
-        }
+    MetroCaptionBar(
+        leading = {
+            // 返回箭头固定在标题栏最左侧。
+            //
+            // 优先级：先退回项目卡片列表（若正停在某个项目里），
+            // 再沿页面栈回退，最后退回开始屏幕。
+            MetroCell(
+                modifier = Modifier.size(48.dp, Metro.TitleHeight),
+                onClick = {
+                    when {
+                        state.canGoBackPage -> state.goBackPage()
+                        else -> navigate(LumiDestination.Start)
+                    }
+                },
+            ) {
+                MetroIcon(MetroIcons.Back, 14.dp, Metro.TextPrimary)
+            }
 
-        WallpaperLabel(state)
-        Spacer(Modifier.weight(1f))
-        // 只有真正能控制窗口的平台才显示这三个按钮：
-        // 浏览器与 Android 上它们点了不会有任何反应，不如不显示。
-        if (AppWindow.supportsControls) {
-            MetroWindowButtons(
-                onMinimize = AppWindow::minimize,
-                onMaximize = AppWindow::toggleMaximize,
-                onRestore = AppWindow::toggleMaximize,
-                onClose = AppWindow::close,
-            )
-        }
-    }
+            WallpaperLabel(state)
+            Spacer(Modifier.weight(1f))
+        },
+    )
 }
 
 @Composable
