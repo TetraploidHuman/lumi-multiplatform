@@ -488,14 +488,15 @@ fun CodeEditor(
                         // 缩进、撤销、补全都在这一层拦截：文本域的默认行为
                         // 会把 Tab 当焦点切换键，回车也只插入裸换行。
                         .onPreviewKeyEvent { event -> handleKey(event) }
-                        // 括号高亮画在文本域**自身**的绘制层里：坐标直接来自文本布局，
-                        // 与字形同源，因此不会被 padding 或滚动偏移拉开。
-                        .drawBehind { drawBracketHighlights() }
                         .padding(
                             start = CodePaddingStart,
                             top = CodePaddingTop,
                             end = CodePaddingEnd,
-                        ),
+                        )
+                        // 括号高亮必须排在 padding **之后**：这样绘制层的原点就是文本
+                        // 起点，与 `getBoundingBox` 给出的坐标同源，不需要手动扣 padding。
+                        // 放在 padding 之前，绘制层包含 padding 区域，高亮就会整体偏左上。
+                        .drawBehind { drawBracketHighlights() },
                 )
             }
 
