@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -138,23 +139,41 @@ fun CodeEditor(
     val gutterDigits = lineCount.toString().length.coerceAtLeast(2)
     val gutterWidth: Dp = (dimens.gutterWidth + (gutterDigits - 2) * 8).dp
 
-    // 高亮条的动画位置：只在相邻行之间滑动，跨越大段距离时直接吸附，
-    // 避免一次跳几百行时看到一条飞速掠过的条。
-    val highlightTop = remember { Animatable(0f) }
-    var highlightHeight by remember { mutableFloatStateOf(lineHeightPx) }
-    LaunchedEffect(layout, caretLine, lineHeightPx) {
-        val target = lineTop(caretLine - 1)
-        highlightHeight = lineHeightPx
-        val delta = abs(target - highlightTop.value)
-        if (delta > lineHeightPx * 8f) {
-            highlightTop.snapTo(target)
-        } else {
-            highlightTop.animateTo(target, tween(140, easing = FastOutSlowInEasing))
-        }
-    }
-
     val verticalScrollState = rememberScrollState()
     val horizontalScrollState = rememberScrollState()
+
+    // 高亮条的动画位置。
+    //
+    // 只在「起点和终点都落在当前视口里」时才滑动：那种情况下用户能看见这条
+    // 底纹从旧行移到新行，动画提供了位置信息。要跳到视口之外时，整个滑动过程
+    // 都在屏幕外，看不见任何中间状态，动画既没有信息量又只是让人多等一下，
+    // 所以直接瞬移。视口高度在下面由 BoxWithConstraints 量出后回落。
+    val highlightTop = remember { Animatable(0f) }
+    var highlightHeight by remember { mutableFloatStateOf(lineHeightPx) }
+    // 视口高度（像素）：0 表示还没量到，此时不做动画，避免首帧就开始滑。
+    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(layout, caretLine, lineHeightPx, viewportHeightPx) {
+        val target = lineTop(caretLine - 1)
+        highlightHeight = lineHeightPx
+        val from = highlightTop.value
+        if (viewportHeightPx <= 0f) {
+            highlightTop.snapTo(target)
+            return@LaunchedEffect
+        }
+        // 换算到视口坐标：只有两端都在可见范围内才值得做动画。
+        val scroll = verticalScrollState.value.toFloat()
+        val visibleTop = scroll
+        val visibleBottom = scroll + viewportHeightPx
+        val fromVisible = from + lineHeightPx > visibleTop && from < visibleBottom
+        val toVisible = target + lineHeightPx > visibleTop && target < visibleBottom
+        if (fromVisible && toVisible) {
+            // 90ms：比一帧的视觉停留还短一点，滑动只是一条极短的过渡，
+            // 不会有「等它滑过去」的感觉。
+            highlightTop.animateTo(target, tween(90, easing = FastOutSlowInEasing))
+        } else {
+            highlightTop.snapTo(target)
+        }
+    }
 
     // 行号不用组合式文本排版，而是在 Canvas 上逐行 drawText：
     // 纵向坐标直接取自 lineTop()，与代码行共用同一份几何数据。
@@ -425,6 +444,8 @@ fun CodeEditor(
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
             // 视口宽度：横向滚动容器里的文本域至少要有这么宽，右边空白才可点。
             val viewportWidth = maxWidth
+            // 视口高度：高亮条据此判断「要不要滑动」——两端都可见才做动画。
+            SideEffect { viewportHeightPx = with(density) { maxHeight.toPx() } }
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
                     color = colors.currentLine,
