@@ -506,7 +506,6 @@ private fun CaptionBar(state: MetroState) {
             }
 
             WallpaperLabel(state)
-            Spacer(Modifier.weight(1f))
         },
     )
 }

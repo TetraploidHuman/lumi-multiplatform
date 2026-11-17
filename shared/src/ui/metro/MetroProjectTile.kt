@@ -1,5 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -63,6 +64,13 @@ fun ProjectTile(
         label = "tilePress",
     )
 
+    // 悬停薄膜：白色半透明覆盖层随悬停淡入淡出。
+    val hoverWash by animateColorAsState(
+        targetValue = if (interaction.hovered) Metro.TileHover else Color.Transparent,
+        animationSpec = tween(durationMillis = 120),
+        label = "tileWash",
+    )
+
     Box(
         modifier = modifier
             .height(unitHeight)
@@ -72,7 +80,8 @@ fun ProjectTile(
             }
             .background(project.accent)
             // 悬停时叠一层白色薄膜，而不是换底色——磁贴的颜色是它的身份。
-            .background(if (interaction.hovered) Metro.TileHover else Color.Transparent)
+            // 薄膜淡入淡出，和按下缩放的节奏保持一致。
+            .background(hoverWash)
             .clipToBounds()
             .tappable(interaction, Color.Transparent, onClick = onClick),
     ) {

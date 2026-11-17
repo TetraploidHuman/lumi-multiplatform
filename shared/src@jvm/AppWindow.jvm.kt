@@ -45,11 +45,7 @@ actual object AppWindow {
             maximized = isZoomed(target)
         }
         if (WindowsAcrylic.isAvailable) {
-            WindowsAcrylic.install(
-                target,
-                onMaximizeChanged = { maximized = it },
-                onCaptionDoubleClick = { toggleMaximize() },
-            )
+            WindowsAcrylic.install(target, onMaximizeChanged = { maximized = it })
         }
     }
 

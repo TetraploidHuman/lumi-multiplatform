@@ -1,5 +1,7 @@
 package org.tetraploid.lumimultiplatform.ui.design
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -75,7 +77,10 @@ fun Modifier.pressable(
  *
  * 这一串修饰符在列表项、标签页、命令栏里被重复了十几次，收在一处后
  * 各控件只需给出当前底色。
+ *
+ * 底色做插值：这些控件大多会在悬停/选中之间换色，直接跳变在深色底上很扎眼。
  */
+@Composable
 fun Modifier.tappable(
     state: InteractionState,
     background: Color,
@@ -83,10 +88,17 @@ fun Modifier.tappable(
     role: Role? = null,
     onClickLabel: String? = null,
     onClick: () -> Unit,
-): Modifier = this
-    .background(background)
-    .pressable(state, enabled = enabled, role = role, onClickLabel = onClickLabel, onClick = onClick)
-    .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+): Modifier {
+    val tint by animateColorAsState(
+        targetValue = background,
+        animationSpec = tween(durationMillis = 120),
+        label = "tappableTint",
+    )
+    return this
+        .background(tint)
+        .pressable(state, enabled = enabled, role = role, onClickLabel = onClickLabel, onClick = onClick)
+        .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+}
 
 /**
  * 「选中压过悬停」的底色。

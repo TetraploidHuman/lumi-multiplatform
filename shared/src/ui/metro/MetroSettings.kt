@@ -1,5 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -147,17 +148,29 @@ private fun ToggleTrack(checked: Boolean, slide: Float) {
     // 滑块要走的距离：轨道减去两侧留白与滑块自身宽度。
     val travel = with(density) { (trackWidth - thumbSize - inset * 2).toPx() }
 
+    // 轨道与滑块的颜色都跟着开关一起过渡，否则拨动时是一下子跳过去的。
+    val track by animateColorAsState(
+        targetValue = if (checked) Metro.Accent else Metro.TileGlyphBg,
+        animationSpec = tween(durationMillis = 140),
+        label = "trackTint",
+    )
+    val thumb by animateColorAsState(
+        targetValue = if (checked) Metro.TextPrimary else Metro.TextMuted,
+        animationSpec = tween(durationMillis = 140),
+        label = "thumbTint",
+    )
+
     Box(
         modifier = Modifier
             .size(width = trackWidth, height = 18.dp)
-            .background(if (checked) Metro.Accent else Metro.TileGlyphBg),
+            .background(track),
     ) {
         Box(
             modifier = Modifier
                 .graphicsLayer { translationX = slide * travel }
                 .padding(start = inset)
                 .size(thumbSize)
-                .background(if (checked) Metro.TextPrimary else Metro.TextMuted),
+                .background(thumb),
         )
     }
 }

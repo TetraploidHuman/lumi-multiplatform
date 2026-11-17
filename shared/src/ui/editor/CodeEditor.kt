@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -32,9 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -182,6 +186,26 @@ fun CodeEditor(
     // 光标处成对的括号，供高亮绘制；两处都必须画出来才看得出配对关系。
     val bracketMatch = remember(value.text, caret, rules) {
         matchingBrackets(value.text, caret, rules)
+    }
+
+    /**
+     * 在文本域自身的绘制层里画括号高亮。
+     *
+     * 坐标取自文本布局的字符矩形，与字形同源；这里又画在同一层，
+     * 因此 padding 与滚动偏移都不需要手动扣。
+     */
+    fun DrawScope.drawBracketHighlights() {
+        val match = bracketMatch ?: return
+        val result = layout ?: return
+        match.toList().forEach { index ->
+            if (index !in 0 until result.layoutInput.text.length) return@forEach
+            val box = runCatching { result.getBoundingBox(index) }.getOrNull() ?: return@forEach
+            drawRect(
+                color = colors.accent.copy(alpha = 0.22f),
+                topLeft = box.topLeft,
+                size = box.size,
+            )
+        }
     }
 
     /** 统一的上报出口：内容与光标位置每次变化都走这里。 */
@@ -398,7 +422,9 @@ fun CodeEditor(
 
         // 文本区：视口 + 可滚动的内容。选中行底色与右边距参考线画在**视口**层
         // （不参与滚动），宽度天然等于视口宽度，不会退化成最长一行的宽度。
-        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+            // 视口宽度：横向滚动容器里的文本域至少要有这么宽，右边空白才可点。
+            val viewportWidth = maxWidth
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
                     color = colors.currentLine,
@@ -455,34 +481,22 @@ fun CodeEditor(
                         }
                     },
                     modifier = Modifier
-                        .fillMaxWidth()
+                        // 横向滚动容器给的是无界宽度，`fillMaxWidth()` 在这里会退化成
+                        // 「内容固有宽度」：最长一行右边的空白因此不属于文本域，
+                        // 点上去既不放光标也不聚焦。显式要求不小于视口宽度才对。
+                        .widthIn(min = viewportWidth)
                         // 缩进、撤销、补全都在这一层拦截：文本域的默认行为
                         // 会把 Tab 当焦点切换键，回车也只插入裸换行。
                         .onPreviewKeyEvent { event -> handleKey(event) }
+                        // 括号高亮画在文本域**自身**的绘制层里：坐标直接来自文本布局，
+                        // 与字形同源，因此不会被 padding 或滚动偏移拉开。
+                        .drawBehind { drawBracketHighlights() }
                         .padding(
                             start = CodePaddingStart,
                             top = CodePaddingTop,
                             end = CodePaddingEnd,
                         ),
                 )
-            }
-
-            // 成对括号的高亮：位置直接取自文本布局的字符矩形，
-            // 与字形同源，因此不会出现半像素的错位。
-            bracketMatch?.let { (first, second) ->
-                Canvas(Modifier.fillMaxSize()) {
-                    val result = layout ?: return@Canvas
-                    listOf(first, second).forEach { index ->
-                        if (index !in 0 until result.layoutInput.text.length) return@forEach
-                        val box = runCatching { result.getBoundingBox(index) }.getOrNull()
-                            ?: return@forEach
-                        drawRect(
-                            color = colors.accent.copy(alpha = 0.22f),
-                            topLeft = box.topLeft,
-                            size = box.size,
-                        )
-                    }
-                }
             }
 
             // 补全弹窗：贴着光标下方，列出候选。

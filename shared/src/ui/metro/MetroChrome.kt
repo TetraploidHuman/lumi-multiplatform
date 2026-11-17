@@ -1,5 +1,8 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
@@ -63,6 +66,10 @@ fun Modifier.metroClickable(
  * 内部居中放图标或文字。底色由 [background] 根据悬停状态给出，
  * 各调用点自己声明优先级（例如选中压过悬停）而不重复这套管线；
  * 内容 lambda 也拿到同一个悬停标记，供轨道提示这类仅悬停时出现的元素使用。
+ *
+ * 底色变化会做插值：悬停、按下、选中之间的切换若直接跳变，整条栏会闪一下。
+ * Metro 本身也没有过渡动画，但深色底上的硬切比浅色底显眼得多，
+ * 因此这里统一给一个短过渡。所有外壳控件都经过这一个入口，改一处就全部生效。
  */
 @Composable
 fun MetroCell(
@@ -75,9 +82,15 @@ fun MetroCell(
     content: @Composable BoxScope.(hovered: Boolean) -> Unit,
 ) {
     val interaction = rememberInteractionState()
+    val target = background(interaction.hovered)
+    val animated by animateColorAsState(
+        targetValue = target,
+        animationSpec = MetroTintSpec,
+        label = "cellTint",
+    )
     Box(
         modifier = modifier
-            .background(background(interaction.hovered))
+            .background(animated)
             .metroClickable(interaction, enabled = enabled, onClick = onClick)
             .padding(contentPadding),
         contentAlignment = contentAlignment,
@@ -85,6 +98,14 @@ fun MetroCell(
         content(interaction.hovered)
     }
 }
+
+/**
+ * 交互底色的过渡规格。
+ *
+ * 进入比离开稍快：指针扫过一整列时，底色迅速跟上、缓慢消退，
+ * 观感比两头等长更利落。
+ */
+private val MetroTintSpec = tween<Color>(durationMillis = 120, easing = LinearEasing)
 
 // ---- 导航条目
 
@@ -335,8 +356,10 @@ private fun CrumbLabel(text: String, isCurrent: Boolean, onClick: () -> Unit) {
  * 去掉原生标题栏之后，这条栏就是唯一的标题栏，因此每个页面都共用它，
  * 切换页面时按钮不会跳位。
  *
- * 中间的空白由 [AppWindow.captionDragRegion] 交给系统做命中测试：
- * 在支持的平台上，按住拖动、双击最大化、拖到屏幕边缘吸附全部是原生行为。
+ * **只有中间的空白**交给 [AppWindow.captionDragRegion]：系统把这块区域当标题栏，
+ * 按住拖动、双击最大化、拖到边缘吸附都是原生行为。左侧内容与右侧窗口按钮留在
+ * 拖动区之外，否则画布会把这些按下当拖动吞掉——返回按钮点了没反应、连点两下
+ * 反而最大化，就是这么来的。
  *
  * @param leading 标题栏左侧的内容，一般是标题或面包屑
  */
@@ -350,9 +373,15 @@ fun MetroCaptionBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier.weight(1f).fillMaxHeight().captionDragRegion(),
             verticalAlignment = Alignment.CenterVertically,
             content = leading,
+        )
+        // 空白处才是拖动区：权重 1 让它占满剩余宽度，同时把两侧控件排除在外。
+        Spacer(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .captionDragRegion(),
         )
         if (AppWindow.supportsControls) {
             MetroWindowButtons(
