@@ -5,6 +5,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import org.tetraploid.lumimultiplatform.ui.design.LumiEditorMetrics
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * Indentation behaviour, matching IntelliJ IDEA's defaults (4-space indent,
@@ -92,5 +94,77 @@ class IndentationTest {
         val value = TextFieldValue(text, selection = TextRange(0, 3))
         val result = value.newlineWithIndent(metrics)
         assertEquals(value, result)
+    }
+
+    @Test
+    fun backspaceAtFullIndentRemovesWholeLevel() {
+        // 光标停在四个空格之后：一次退格应退回行首。
+        val value = TextFieldValue("    a", selection = TextRange(4))
+        val result = assertNotNull(value.deleteIndent(metrics))
+        assertEquals("a", result.text)
+        assertEquals(0, result.selection.end)
+    }
+
+    @Test
+    fun backspaceStepsBackToThePreviousTabStopNotAFixedWidth() {
+        // Tab 缩进到 4 列后又手动敲了 2 个空格（共 6 列）：退格应退回 4 列，
+        // 而不是固定删掉一层 4 个。这是「按列对齐」与「固定宽度」的分界。
+        val value = TextFieldValue("      a", selection = TextRange(6))
+        val result = assertNotNull(value.deleteIndent(metrics))
+        assertEquals("    a", result.text)
+        assertEquals(4, result.selection.end)
+
+        // 再从 4 列退回行首。
+        val back = assertNotNull(result.deleteIndent(metrics))
+        assertEquals("a", back.text)
+        assertEquals(0, back.selection.end)
+    }
+
+    @Test
+    fun backspaceBelowOneTabStopGoesToLineStart() {
+        // 只有两个空格、不足一个制表位：退回行首（列 0），不留半层。
+        val value = TextFieldValue("  a", selection = TextRange(2))
+        val result = assertNotNull(value.deleteIndent(metrics))
+        assertEquals("a", result.text)
+        assertEquals(0, result.selection.end)
+    }
+
+    @Test
+    fun backspaceRemovesOneTabCharacter() {
+        val value = TextFieldValue("\ta", selection = TextRange(1))
+        val result = assertNotNull(value.deleteIndent(metrics))
+        assertEquals("a", result.text)
+        assertEquals(0, result.selection.end)
+    }
+
+    @Test
+    fun backspaceInTextIsNotAnIndentDeletion() {
+        // 光标前不是纯空白：交回普通退格。
+        val value = TextFieldValue("    ab", selection = TextRange(6))
+        assertNull(value.deleteIndent(metrics))
+    }
+
+    @Test
+    fun backspaceRightAfterNewlineIsNotAnIndentDeletion() {
+        val value = TextFieldValue("a\n", selection = TextRange(2))
+        assertNull(value.deleteIndent(metrics))
+    }
+
+    @Test
+    fun backspaceWithSelectionIsNotAnIndentDeletion() {
+        val value = TextFieldValue("    a", selection = TextRange(0, 4))
+        assertNull(value.deleteIndent(metrics))
+    }
+
+    @Test
+    fun tabThenBackspaceReturnsToStart() {
+        // Tab 与退格互为逆操作，这是本次修改的核心诉求。
+        // 先在一行行首敲 Tab 缩进，再退格应回到行首。
+        val start = TextFieldValue("", selection = TextRange(0))
+        val indented = start.insertTab(metrics)
+        assertEquals("    ", indented.text)
+        val back = assertNotNull(indented.deleteIndent(metrics))
+        assertEquals("", back.text)
+        assertEquals(0, back.selection.end)
     }
 }

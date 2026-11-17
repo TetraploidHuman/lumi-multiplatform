@@ -41,6 +41,47 @@ private fun removableIndent(line: String, indentSize: Int): Int = when {
 }
 
 /**
+ * 退格：光标前全是空白时，一次退回上一个制表位。
+ *
+ * 与 [insertTab] 严格对称：Tab 前进到下一个制表位，退格退回上一个制表位。
+ * 对称性必须按**列**算，而不是固定删一层：
+ *
+ * - 空行按 Tab（列 0→4），退格要删 4 个；
+ * - 已缩进 2 列再按 Tab（列 2→4），退格只该删 2 个；
+ * - 缩进 4 列后又手动敲了 2 个空格（列 6），退格应退到列 4 而不是列 2。
+ *
+ * 只有「光标到行首全是空白」时才接管，其余情况返回 null 交回普通退格，
+ * 这样在正文中间删字不受影响。
+ */
+fun TextFieldValue.deleteIndent(metrics: LumiEditorMetrics): TextFieldValue? {
+    if (!selection.collapsed) return null
+    val caret = selection.end.coerceIn(0, text.length)
+    if (caret == 0) return null
+    if (text[caret - 1] == '\n') return null
+
+    val start = lineStart(text, caret)
+    val prefix = text.substring(start, caret)
+    // 光标前必须是纯空白，否则用户是在删正文，交给普通退格。
+    if (prefix.any { it != ' ' && it != '\t' }) return null
+
+    // 行尾是制表符就吃掉它：制表符本身就代表「一层」。
+    if (prefix.endsWith('\t')) {
+        val next = text.removeRange(caret - 1, caret)
+        return copy(text = next, selection = TextRange(caret - 1))
+    }
+
+    // 其余情况按列算：退回到上一个制表位，但不越过行首。
+    val tabSize = metrics.tabSize.coerceAtLeast(1)
+    val column = prefix.length
+    val target = (column - 1) / tabSize * tabSize
+    val cut = column - target
+    if (cut <= 0) return null
+
+    val next = text.removeRange(caret - cut, caret)
+    return copy(text = next, selection = TextRange(caret - cut))
+}
+
+/**
  * Tab：把选区替换成「到下一个制表位」的空格。
  *
  * 用空格而不是制表符，与 IDEA 默认的「用空格缩进」一致：

@@ -268,7 +268,12 @@ fun CodeEditor(
             // 删掉一个字符，且删的是自动补全的左半边 → 连右半边一起删。
             isSingleDeletion(value.text, updated.text) -> {
                 val base = value.copy(selection = TextRange(value.selection.min))
-                base.backspaceBracketPair(rules) ?: updated
+                // 先看是不是在退缩进：行首全是空白时一次退回上一个制表位，
+                // 与 Tab 的「前进到下一个制表位」对称。
+                // 不命中再走普通删除（含括号配对）。
+                base.deleteIndent(metrics)
+                    ?: base.backspaceBracketPair(rules)
+                    ?: updated
             }
 
             // 输入了左括号 → 自动补上右半边。
