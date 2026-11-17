@@ -131,6 +131,9 @@ fun MetroNavRow(
     onClick: () -> Unit,
 ) {
     val tint = if (selected) Metro.TextPrimary else Metro.TextNav
+    // 先取色：background lambda 不在组合作用域内。
+    val selectedFill = Metro.NavSelected
+    val hoverWash = Metro.NavHover
     MetroCell(
         modifier = Modifier
             .fillMaxWidth()
@@ -138,8 +141,8 @@ fun MetroNavRow(
         background = { hovered ->
             // 导航行有自己的两种底色（选中 / 悬停），仍走同一条优先级规则。
             when {
-                selected -> Metro.NavSelected
-                hovered -> Metro.NavHover
+                selected -> selectedFill
+                hovered -> hoverWash
                 else -> Color.Transparent
             }
         },
@@ -230,7 +233,8 @@ private fun MetroCommandBarPreview() {
 data class MetroBarButton(
     val icon: ImageVector,
     val size: Dp,
-    val tint: Color = Metro.TextPrimary,
+    /** null 表示用主题的主文字色；显式给出时以给出的为准。 */
+    val tint: Color? = null,
     val enabled: Boolean = true,
     /** 在这个按钮之前画一条分隔线，用来划分命令组。 */
     val dividerBefore: Boolean = false,
@@ -287,7 +291,7 @@ private fun CommandIcon(button: MetroBarButton) {
         enabled = button.enabled,
         onClick = button.onClick,
     ) {
-        MetroIcon(button.icon, button.size, button.tint)
+        MetroIcon(button.icon, button.size, button.tint ?: Metro.TextPrimary)
     }
 }
 
@@ -425,13 +429,16 @@ fun MetroWindowButtons(
 
 @Composable
 private fun WindowButton(icon: ImageVector, onClick: () -> Unit, dangerous: Boolean = false) {
+    // 先取出颜色再交给 lambda：lambda 不是组合函数，不能在里面对令牌取值。
+    val closeWash = Metro.CloseHover
+    val hoverWash = Metro.HoverWash
     MetroCell(
         modifier = Modifier.size(48.dp, Metro.TitleHeight),
         background = { hovered ->
             when {
                 !hovered -> Color.Transparent
-                dangerous -> Metro.CloseHover
-                else -> Metro.HoverWash
+                dangerous -> closeWash
+                else -> hoverWash
             }
         },
         onClick = onClick,

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,6 +20,8 @@ import org.tetraploid.lumimultiplatform.currentTimeMillis
 import org.tetraploid.lumimultiplatform.lumi.LumiCompilerImpl
 import org.tetraploid.lumimultiplatform.lumi.LumiIssue
 import org.tetraploid.lumimultiplatform.lumi.LumiSource
+import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
+import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
 import org.tetraploid.lumimultiplatform.ui.editor.FindMatch
 import org.tetraploid.lumimultiplatform.ui.editor.findMatches as editorFindMatches
 import org.tetraploid.lumimultiplatform.ui.editor.nextMatch
@@ -1069,6 +1072,14 @@ class MetroState(
     var compactSpacing by mutableStateOf(false)
         private set
 
+    /** 深浅色主题模式。 */
+    var themeMode by mutableStateOf(LumiThemeMode.System)
+        private set
+
+    /** 主题强调色。 */
+    var accentColor by mutableStateOf(LumiAccents.Default)
+        private set
+
     init {
         // 设置与项目列表都在构造时恢复，界面拿到的第一帧就是正确状态。
         loadSettings()
@@ -1094,18 +1105,35 @@ class MetroState(
         persistSettings()
     }
 
+    fun updateThemeMode(value: LumiThemeMode) {
+        themeMode = value
+        persistSettings()
+    }
+
+    fun updateAccentColor(value: Color) {
+        accentColor = value
+        persistSettings()
+    }
+
     /** 从存储恢复设置；没有记录时保持构造函数里的默认值。 */
     private fun loadSettings() {
         val text = store.read(SETTINGS_KEY) ?: return
         text.split('\n').forEach { line ->
             val sep = line.indexOf('=')
             if (sep <= 0) return@forEach
-            val value = line.substring(sep + 1) == "true"
-            when (line.substring(0, sep)) {
+            val name = line.substring(0, sep)
+            val raw = line.substring(sep + 1)
+            val value = raw == "true"
+            when (name) {
                 "showHiddenFiles" -> showHiddenFiles = value
                 "thumbnailsEnabled" -> thumbnailsEnabled = value
                 "confirmDelete" -> confirmDelete = value
                 "compactSpacing" -> compactSpacing = value
+                // 枚举与颜色按名字恢复：存字面量而不是序号，
+                // 将来调整枚举顺序不会让用户的设置串位。
+                "themeMode" -> themeMode = LumiThemeMode.entries
+                    .firstOrNull { it.name == raw } ?: themeMode
+                "accentColor" -> LumiAccents.byName(raw)?.let { accentColor = it }
             }
         }
     }
@@ -1118,6 +1146,8 @@ class MetroState(
                 "thumbnailsEnabled=$thumbnailsEnabled",
                 "confirmDelete=$confirmDelete",
                 "compactSpacing=$compactSpacing",
+                "themeMode=${themeMode.name}",
+                "accentColor=${LumiAccents.nameOf(accentColor)}",
             ).joinToString("\n"),
         )
     }
@@ -1129,6 +1159,8 @@ class MetroState(
         confirmDelete = true
         compactSpacing = false
         projectSort = ProjectSort.Recent
+        themeMode = LumiThemeMode.System
+        accentColor = LumiAccents.Default
         persistSettings()
         toast("已恢复默认设置")
     }

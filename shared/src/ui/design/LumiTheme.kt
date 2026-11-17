@@ -17,10 +17,10 @@ import androidx.compose.ui.unit.dp
 /**
  * 主题模式：跟随系统，或强制深/浅。
  */
-enum class LumiThemeMode {
-    System,
-    Light,
-    Dark,
+enum class LumiThemeMode(val label: String) {
+    System("跟随系统"),
+    Light("明亮"),
+    Dark("暗黑"),
 }
 
 /**

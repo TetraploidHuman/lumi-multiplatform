@@ -1,5 +1,6 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -26,7 +27,8 @@ class ProjectFormatTest {
         summary = snapshot.summary,
         languages = snapshot.languages,
         updatedAt = snapshot.updatedAt ?: 0L,
-        accent = Metro.Accent,
+        // 主题令牌现在要组合环境，测试里用固定色；本用例不校验颜色取值。
+        accent = Color(0xFF5B92C0),
         files = snapshot.files.map { MetroProjectFile(it.name, it.source) },
     )
 

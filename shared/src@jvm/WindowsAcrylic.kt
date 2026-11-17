@@ -43,6 +43,21 @@ internal object WindowsAcrylic {
 
     private var canvasProc: CanvasProc? = null
 
+    /** 接管后的窗口句柄，主题切换时用来重铺 tint。 */
+    @Volatile
+    private var installedHandle: HWND? = null
+
+    /**
+     * 更新亚克力 tint 并立即重铺。
+     *
+     * 主题切换时要重新调用一次：accent policy 是一次性写进窗口的，
+     * 不会自己跟着界面走。窗口尚未接管时只记住取值，`install` 会用上。
+     */
+    fun setTint(argb: Int) {
+        AcrylicTint = argb
+        installedHandle?.let(::applyBackdrop)
+    }
+
     /**
      * 标题栏区域，客户区物理像素坐标。
      *
@@ -76,6 +91,7 @@ internal object WindowsAcrylic {
             // 顶层窗口负责边缘拉伸；画布负责把标题栏上的按下交给系统移动循环。
             // 两者都要接管：Skia 画布盖满了客户区，鼠标先命中它，
             // 顶层窗口的 WM_NCHITTEST 根本不会被问到。
+            installedHandle = handle
             frameProc = FrameProc(handle, onMaximizeChanged).also { it.install() }
             handle.firstChild()?.let { canvas ->
                 canvasProc = CanvasProc(canvas, handle).also { it.install() }
@@ -441,6 +457,11 @@ internal object WinMsg {
  * 亚克力 tint（ARGB）。
  *
  * alpha 决定桌面透出多少：Windows 自己的浮出层大约用 0x99。
- * 这个暖炭色与 Web 版从参考图取样得到的 tint 一致。
+ * 深色主题用一个暖炭色（与参考图取样一致），浅色主题换成半透明浅灰，
+ * 否则整块面板在明亮界面上会显得发脏。
  */
-internal val AcrylicTint: Int = 0x99_20_1F_1E.toInt()
+internal val AcrylicTintDark: Int = 0x99_20_1F_1E.toInt()
+internal val AcrylicTintLight: Int = 0x99_F0_F0_F0.toInt()
+
+/** 当前生效的 tint；由界面在主题变化时通过 [WindowsAcrylic.setTint] 更新。 */
+internal var AcrylicTint: Int = AcrylicTintDark

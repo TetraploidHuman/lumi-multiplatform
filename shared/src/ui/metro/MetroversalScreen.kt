@@ -58,15 +58,15 @@ import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 @Preview
 @Composable
 fun MetroversalScreenPreview() {
-    MetroversalScreen(wallpaper = MetroWallpaper.default)
+    MetroversalScreen(wallpaper = MetroWallpaper.default, state = rememberMetroState())
 }
 
 @Composable
 fun MetroversalScreen(
     wallpaper: MetroWallpaper,
+    state: MetroState,
     initialNav: String? = null,
 ) {
-    val state = rememberMetroState()
 
     // 从开始屏幕的图块进入时，跳到指定的侧栏条目。
     LaunchedEffect(initialNav) {
@@ -512,9 +512,11 @@ private fun CaptionBar(state: MetroState) {
 
 @Composable
 private fun WallpaperLabel(state: MetroState) {
+    // 先取色：background lambda 不在组合作用域内。
+    val fill = Metro.IconItemSelected
     MetroCell(
         modifier = Modifier.height(22.dp),
-        background = { Metro.IconItemSelected },
+        background = { fill },
         contentPadding = PaddingValues(horizontal = 8.dp),
         onClick = state::cycleWallpaper,
     ) {

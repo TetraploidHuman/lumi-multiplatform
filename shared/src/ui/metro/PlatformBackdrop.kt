@@ -17,6 +17,15 @@ import org.tetraploid.lumimultiplatform.ui.metro.MetroBlur.drawAcrylic
 expect val systemBackdropSupported: Boolean
 
 /**
+ * 告诉平台当前界面是深色还是浅色。
+ *
+ * Windows 的亚克力染色是一次性写进窗口的，不会自己跟随界面：
+ * 深色主题用暖炭色，浅色主题换成半透明浅灰，否则明亮界面上的面板会发脏。
+ * 没有原生合成的平台忽略这个调用。
+ */
+expect fun updateBackdropTheme(isDark: Boolean)
+
+/**
  * 占住一块亚克力区域。
  *
  * 系统合成器接管模糊时，这块区域不画任何可见内容。但**不能真的什么都不画**：

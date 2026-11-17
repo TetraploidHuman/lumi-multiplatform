@@ -3,6 +3,8 @@ package org.tetraploid.lumimultiplatform.ui.metro
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,8 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
+import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
+import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 
 /**
  * 设置页。
@@ -46,6 +52,15 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
             style = Metro.BodyText.copy(color = Metro.TextMuted),
         )
         Spacer(Modifier.height(16.dp))
+
+        // 主题放在最前面：它影响下面每一行的观感，先调好再看设置更自然。
+        SettingsGroup("主题") {
+            ThemeModeRows(state)
+            Spacer(Modifier.height(8.dp))
+            AccentRow(state)
+        }
+
+        Spacer(Modifier.height(20.dp))
 
         SettingsGroup("浏览") {
             MetroToggleRow(
@@ -91,6 +106,100 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     )
     Box(Modifier.fillMaxWidth().height(1.dp).background(Metro.Divider.copy(alpha = 0.4f)))
     content()
+}
+
+/**
+ * 深浅色三选一。
+ *
+ * 用三行互斥选项而不是一个开关：主题有「跟随系统」这个第三态，
+ * 开关表达不了，而且用户能一眼看出当前是哪一种。
+ */
+@Composable
+private fun ThemeModeRows(state: MetroState) {
+    LumiThemeMode.entries.forEach { mode ->
+        MetroSelectableRow(
+            label = mode.label,
+            selected = state.themeMode == mode,
+            onClick = { state.updateThemeMode(mode) },
+        )
+    }
+}
+
+/** 强调色选择：一行圆形色块，当前色带一圈描边。 */
+@Composable
+private fun AccentRow(state: MetroState) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("强调色", style = Metro.BodyText)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "选中项、开关与光标的颜色",
+                style = Metro.TileLabel.copy(color = Metro.TextMuted),
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Row {
+            LumiAccents.All.forEach { color ->
+                AccentSwatch(
+                    color = color,
+                    selected = state.accentColor == color,
+                    onClick = { state.updateAccentColor(color) },
+                )
+            }
+        }
+    }
+}
+
+/** 一枚颜色样本。选中时外圈用文字色描边，在任何底色上都看得出来。 */
+@Composable
+private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
+    val interaction = rememberInteractionState()
+    val ring = if (selected) Metro.TextPrimary else Color.Transparent
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clickable(interactionSource = interaction.source, indication = null, onClick = onClick)
+            .hoverable(interaction.source)
+            .padding(3.dp)
+            .background(ring)
+            .padding(2.dp)
+            .background(color),
+    )
+}
+
+/**
+ * 一行互斥选项：左侧标签，右侧一个选中标记。
+ *
+ * 与 [MetroToggleRow] 的区别在于它是单选，没有滑块；
+ * 命中高度与开关一致，两种行摆在一起时节奏相同。
+ */
+@Composable
+private fun MetroSelectableRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    // 先取色：background lambda 不在组合作用域内。
+    val fill = Metro.NavSelected
+    MetroCell(
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        background = {
+            if (selected) fill else Color.Transparent
+        },
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = Metro.BodyText)
+        }
+    }
 }
 
 /**

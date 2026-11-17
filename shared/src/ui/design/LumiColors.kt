@@ -22,6 +22,38 @@ data class LumiSyntaxColors(
 )
 
 /**
+ * Metro 外壳专用的配色。
+ *
+ * 单独一组而不是复用上面的通用令牌：外壳的取值是从参考图逐像素取样来的，
+ * 与编辑器/对话框用的语义色并不是同一套（例如分隔线是 #787878 的实色，
+ * 而通用 divider 是 8% 的白）。分开之后，两边的取值都能各自保持原样。
+ *
+ * 深色一列与重构前的 [Metro] 常量逐项一致，因此改造前后画面完全相同；
+ * 浅色一列是同一批语义在明亮底上的对应取值。
+ */
+@Immutable
+data class LumiMetroColors(
+    val content: Color,
+    val chrome: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textNav: Color,
+    val textMuted: Color,
+    val errorText: Color,
+    val navSelected: Color,
+    val accentSub: Color,
+    val divider: Color,
+    val barSelected: Color,
+    val iconSelected: Color,
+    val hoverWash: Color,
+    val navHover: Color,
+    val tileSelected: Color,
+    val tileHover: Color,
+    val glyphSurface: Color,
+    val folderTint: Color,
+)
+
+/**
  * 设计令牌：只描述语义，不出现具体控件名。
  * 通过 [LocalLumiColors] 下发，强调色可运行时替换（Win10 允许用户自选强调色）。
  */
@@ -51,6 +83,8 @@ data class LumiColors(
     val selection: Color,
     val caret: Color,
     val syntax: LumiSyntaxColors,
+    /** Metro 外壳那一套取值。 */
+    val metro: LumiMetroColors,
 ) {
     fun withAccent(accent: Color): LumiColors = copy(
         accent = accent,
@@ -58,6 +92,15 @@ data class LumiColors(
         accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
         selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
         caret = accent,
+        // 强调色一换，外壳里所有由它派生的项必须一起走，
+        // 否则会留下上一套主题的颜色。
+        metro = metro.copy(
+            navSelected = accent,
+            accentSub = accent.copy(alpha = if (isDark) 0.72f else 0.85f),
+            barSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+            tileSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+            folderTint = if (isDark) lerp(accent, Color.White, 0.26f) else accent,
+        ),
     )
 
     companion object {
@@ -91,6 +134,7 @@ data class LumiColors(
             currentLine = shade(isDark, Color(0x0FFFFFFF), Color(0x08000000)),
             selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
             caret = accent,
+            metro = metroColors(isDark, accent),
             syntax = if (isDark) DarkSyntax else LightSyntax,
         )
 
@@ -103,6 +147,34 @@ data class LumiColors(
 /** 深色与浅色之间二选一，让每个令牌的两种取值留在同一行。 */
 private fun shade(dark: Boolean, whenDark: Color, whenLight: Color): Color =
     if (dark) whenDark else whenLight
+
+/**
+ * 外壳配色。
+ *
+ * 深色一列就是重构前 `Metro` 里那些常量，因此深色主题的画面与改造前一致；
+ * 浅色一列是同一批语义在明亮底上的对应取值。
+ * 由强调色派生的项在这里一并算好，切换强调色时整套跟着变色。
+ */
+private fun metroColors(isDark: Boolean, accent: Color): LumiMetroColors = LumiMetroColors(
+    content = shade(isDark, Color(0xFF1F1F1F), Color(0xFFF7F7F7)),
+    chrome = shade(isDark, Color(0xFF262626), Color(0xFFEDEDED)),
+    textPrimary = shade(isDark, Color(0xFFFFFFFF), Color(0xFF1A1A1A)),
+    textSecondary = shade(isDark, Color(0xFFCCCCCC), Color(0xFF3A3A3A)),
+    textNav = shade(isDark, Color(0xFFECECEA), Color(0xFF1A1A1A)),
+    textMuted = shade(isDark, Color(0xFF989896), Color(0xFF6B6B6B)),
+    errorText = shade(isDark, Color(0xFFE06C75), Color(0xFFC42B1C)),
+    navSelected = accent,
+    accentSub = accent.copy(alpha = if (isDark) 0.72f else 0.85f),
+    divider = shade(isDark, Color(0xFF787878), Color(0xFFB8B8B8)),
+    barSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+    iconSelected = shade(isDark, Color(0xFF262626), Color(0xFFDEDEDE)),
+    hoverWash = shade(isDark, Color(0x14FFFFFF), Color(0x14000000)),
+    navHover = shade(isDark, Color(0x1FFFFFFF), Color(0x1A000000)),
+    tileSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+    tileHover = shade(isDark, Color(0x14FFFFFF), Color(0x14000000)),
+    glyphSurface = shade(isDark, Color(0xFF2A2A2A), Color(0xFFE4E4E4)),
+    folderTint = if (isDark) lerp(accent, Color.White, 0.26f) else accent,
+)
 
 /** 深色语法配色：沿用 Visual Studio 的深色主题取值。 */
 private val DarkSyntax = LumiSyntaxColors(
@@ -147,6 +219,27 @@ object LumiAccents {
     val All: List<Color> = listOf(WindowsBlue, Cobalt, Teal, Green, Orange, Red, Purple)
 
     val Default: Color = WindowsBlue
+
+    /**
+     * 颜色与名字的对照表。
+     *
+     * 持久化时存名字：色值是 32 位整数，将来微调取值不应让用户的设置失效；
+     * 存名字还能让配置文件保持可读。
+     */
+    private val registry: Map<String, Color> = mapOf(
+        "WindowsBlue" to WindowsBlue,
+        "Cobalt" to Cobalt,
+        "Teal" to Teal,
+        "Green" to Green,
+        "Orange" to Orange,
+        "Red" to Red,
+        "Purple" to Purple,
+    )
+
+    fun nameOf(color: Color): String =
+        registry.entries.firstOrNull { it.value == color }?.key ?: "WindowsBlue"
+
+    fun byName(name: String): Color? = registry[name]
 }
 
 val LocalLumiColors = staticCompositionLocalOf { LumiColors.dark() }
