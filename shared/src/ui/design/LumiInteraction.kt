@@ -1,7 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.design
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -79,6 +77,8 @@ fun Modifier.pressable(
  * 各控件只需给出当前底色。
  *
  * 底色做插值：这些控件大多会在悬停/选中之间换色，直接跳变在深色底上很扎眼。
+ * 插值走 [animateLumiColorAsState]，按预乘 alpha 进行——透明端点与不同透明度
+ * 两端之间的过渡都能保持色相，不会路过透明黑或先被提亮成灰白。
  */
 @Composable
 fun Modifier.tappable(
@@ -89,11 +89,7 @@ fun Modifier.tappable(
     onClickLabel: String? = null,
     onClick: () -> Unit,
 ): Modifier {
-    val tint by animateColorAsState(
-        targetValue = background,
-        animationSpec = tween(durationMillis = 120),
-        label = "tappableTint",
-    )
+    val tint by animateLumiColorAsState(background, label = "tappableTint")
     return this
         .background(tint)
         .pressable(state, enabled = enabled, role = role, onClickLabel = onClickLabel, onClick = onClick)

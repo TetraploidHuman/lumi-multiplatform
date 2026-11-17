@@ -1,6 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -43,6 +43,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.tetraploid.lumimultiplatform.AppWindow
 import org.tetraploid.lumimultiplatform.captionDragRegion
 import org.tetraploid.lumimultiplatform.ui.design.InteractionState
+import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.pressable
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
@@ -83,7 +84,11 @@ fun MetroCell(
 ) {
     val interaction = rememberInteractionState()
     val target = background(interaction.hovered)
-    val animated by animateColorAsState(
+
+    // 插值按预乘 alpha 进行（见 animateLumiColorAsState）：
+    // 目标里既有「选中」的不透明主题色，也有「悬停」的白色半透明膜，
+    // 两者之间的过渡必须让 RGB 与 alpha 同步，否则点下去的一瞬间会闪白。
+    val animated by animateLumiColorAsState(
         targetValue = target,
         animationSpec = MetroTintSpec,
         label = "cellTint",

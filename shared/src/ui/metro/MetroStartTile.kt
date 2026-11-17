@@ -1,6 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.painterResource
+import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 
 /**
@@ -78,7 +78,7 @@ fun MetroStartCell(
         }
 
         // 悬停薄膜淡入淡出，与磁贴的其余反馈节奏一致。
-        val wash by animateColorAsState(
+        val wash by animateLumiColorAsState(
             targetValue = if (interaction.hovered) Metro.TileHover else Color.Transparent,
             animationSpec = tween(durationMillis = 120),
             label = "tileWash",

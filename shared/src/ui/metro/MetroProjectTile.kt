@@ -1,6 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.tappable
 
@@ -65,7 +65,7 @@ fun ProjectTile(
     )
 
     // 悬停薄膜：白色半透明覆盖层随悬停淡入淡出。
-    val hoverWash by animateColorAsState(
+    val hoverWash by animateLumiColorAsState(
         targetValue = if (interaction.hovered) Metro.TileHover else Color.Transparent,
         animationSpec = tween(durationMillis = 120),
         label = "tileWash",

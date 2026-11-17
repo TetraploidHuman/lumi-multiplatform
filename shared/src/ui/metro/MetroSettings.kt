@@ -1,6 +1,5 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,9 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 
 /**
  * 设置页。
@@ -141,20 +140,25 @@ private fun MetroToggleRow(
 /** 直角开关轨道与滑块。 */
 @Composable
 private fun ToggleTrack(checked: Boolean, slide: Float) {
-    val density = LocalDensity.current
     val trackWidth = 40.dp
-    val thumbSize = 12.dp
-    val inset = 3.dp
-    // 滑块要走的距离：轨道减去两侧留白与滑块自身宽度。
-    val travel = with(density) { (trackWidth - thumbSize - inset * 2).toPx() }
+    val trackHeight = 18.dp
+    // 滑块按轨道高度留出均匀内边距，并与轨道同心：
+    // 12dp 的滑块放在 18dp 的轨道里只占三分之一，白色块看起来"只有一点点"，
+    // 而且没有垂直居中时会贴着上边缘。取轨道高度减去两侧各 2dp。
+    val inset = 2.dp
+    val thumbSize = trackHeight - inset * 2
+    // 滑块左右各距轨道边缘 [inset]，剩下的距离就是可移动行程。
+    val travel = trackWidth - thumbSize - inset * 2
 
     // 轨道与滑块的颜色都跟着开关一起过渡，否则拨动时是一下子跳过去的。
-    val track by animateColorAsState(
-        targetValue = if (checked) Metro.Accent else Metro.TileGlyphBg,
+    // 轨道用与导航选中行同一个蓝：开关的「开」是一种选中状态，
+    // 用更灰的 Metro.Accent 会显得像个禁用控件。
+    val track by animateLumiColorAsState(
+        targetValue = if (checked) Metro.NavSelected else Metro.TileGlyphBg,
         animationSpec = tween(durationMillis = 140),
         label = "trackTint",
     )
-    val thumb by animateColorAsState(
+    val thumb by animateLumiColorAsState(
         targetValue = if (checked) Metro.TextPrimary else Metro.TextMuted,
         animationSpec = tween(durationMillis = 140),
         label = "thumbTint",
@@ -162,13 +166,14 @@ private fun ToggleTrack(checked: Boolean, slide: Float) {
 
     Box(
         modifier = Modifier
-            .size(width = trackWidth, height = 18.dp)
+            .size(width = trackWidth, height = trackHeight)
             .background(track),
+        // 垂直居中交给容器，水平位置由滑块自己的偏移决定。
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             modifier = Modifier
-                .graphicsLayer { translationX = slide * travel }
-                .padding(start = inset)
+                .offset(x = inset + travel * slide)
                 .size(thumbSize)
                 .background(thumb),
         )
