@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
 import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 
@@ -125,7 +126,7 @@ private fun ThemeModeRows(state: MetroState) {
     }
 }
 
-/** 强调色选择：一行圆形色块，当前色带一圈描边。 */
+/** 强调色选择：一行色块，每块显示当前主题下的实际取值。当前色带一圈描边。 */
 @Composable
 private fun AccentRow(state: MetroState) {
     Row(
@@ -136,18 +137,18 @@ private fun AccentRow(state: MetroState) {
             Text("强调色", style = Metro.BodyText)
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "选中项、开关与光标的颜色",
+                text = "选中项、开关与项目磁贴的颜色",
                 style = Metro.TileLabel.copy(color = Metro.TextMuted),
                 maxLines = 1,
             )
         }
         Spacer(Modifier.width(16.dp))
         Row {
-            LumiAccents.All.forEach { color ->
+            LumiAccents.All.forEach { bucket ->
                 AccentSwatch(
-                    color = color,
-                    selected = state.accentColor == color,
-                    onClick = { state.updateAccentColor(color) },
+                    color = bucket.of(LocalLumiColors.current.isDark),
+                    selected = state.accentColor == bucket,
+                    onClick = { state.updateAccentColor(bucket) },
                 )
             }
         }
@@ -185,6 +186,8 @@ private fun MetroSelectableRow(
 ) {
     // 先取色：background lambda 不在组合作用域内。
     val fill = Metro.NavSelected
+    // 选中时底色变成实心强调色，文字必须换成压在它上面的前景色。
+    val labelColor = if (selected) Metro.OnAccent else Metro.TextPrimary
     MetroCell(
         modifier = Modifier.fillMaxWidth().height(40.dp),
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -197,7 +200,7 @@ private fun MetroSelectableRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = Metro.BodyText)
+            Text(label, style = Metro.BodyText.copy(color = labelColor))
         }
     }
 }

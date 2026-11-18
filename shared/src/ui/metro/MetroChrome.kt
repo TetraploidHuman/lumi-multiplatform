@@ -130,7 +130,9 @@ fun MetroNavRow(
     collapse: Float,
     onClick: () -> Unit,
 ) {
-    val tint = if (selected) Metro.TextPrimary else Metro.TextNav
+    // 选中行铺的是实心强调色，文字必须跟着换成压在该色上的前景色。
+    // 不能沿用主题主文字色：浅色主题下它是近黑色，压在深蓝上只有 3.1:1。
+    val tint = if (selected) Metro.OnAccent else Metro.TextNav
     // 先取色：background lambda 不在组合作用域内。
     val selectedFill = Metro.NavSelected
     val hoverWash = Metro.NavHover

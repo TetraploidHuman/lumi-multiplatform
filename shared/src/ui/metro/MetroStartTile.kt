@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.painterResource
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LumiContrast
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 
@@ -52,25 +54,31 @@ fun MetroStartCell(
     require(cols >= rows) { "Tile \"${tile.label}\" must not be taller than wide ($cols x $rows)" }
 
     val interaction = rememberInteractionState()
+    // 中性图块跟随主题强调色；品牌图块保留自己的颜色。
+    val fill = tile.accent ?: LocalLumiColors.current.accent
+    // 文字色同样由主题给出（MD3 的容器角色），品牌色才需要现场计算。
+    val onTile = tile.accent
+        ?.let { LumiContrast.onColor(it) }
+        ?: LocalLumiColors.current.metro.onAccent
     Box(
         modifier = Modifier
             .size(
                 width = unit * cols + gap * (cols - 1),
                 height = unit * rows + gap * (rows - 1),
             )
-            .background(tile.accent)
+            .background(fill)
             .metroClickable(interaction, onClick = onClick)
             .clipToBounds(),
     ) {
         when {
             tile.mosaic.isNotEmpty() -> MosaicContent(tile)
-            else -> GlyphContent(tile, cols, rows)
+            else -> GlyphContent(tile, cols, rows, onTile)
         }
 
         tile.caption?.let { caption ->
             Text(
                 text = caption,
-                style = Metro.StartTileCaption,
+                style = Metro.StartTileCaption.copy(color = onTile),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 4.dp),
@@ -87,7 +95,7 @@ fun MetroStartCell(
 }
 
 @Composable
-private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int) {
+private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int, onTile: Color) {
     val glyphSize = when {
         cols >= 3 && rows >= 2 -> 52.dp
         cols >= 2 && rows >= 2 -> 44.dp
@@ -97,9 +105,9 @@ private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int) {
     Box(Modifier.fillMaxSize().padding(bottom = if (tile.caption != null) 14.dp else 0.dp)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (tile.icon != null) {
-                MetroIcon(icon = tile.icon, size = glyphSize, tint = Metro.StartGlyphTint)
+                MetroIcon(icon = tile.icon, size = glyphSize, tint = onTile)
             } else {
-                Text(tile.label.take(1).uppercase(), style = Metro.StartGlyphLetter)
+                Text(tile.label.take(1).uppercase(), style = Metro.StartGlyphLetter.copy(color = onTile))
             }
         }
     }

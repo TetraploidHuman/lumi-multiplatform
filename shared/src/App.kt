@@ -41,8 +41,7 @@ fun App() {
     LumiTheme(
         themeMode = state.themeMode,
         accent = state.accentColor,
-    ) {
-        // 原生亚克力染色不跟随界面，主题变化后要主动重铺一次。
+    ) {        // 原生亚克力染色不跟随界面，主题变化后要主动重铺一次。
         // 先读组合局部量再交给副作用：SideEffect 的 lambda 不是组合函数。
         val isDark = LocalLumiColors.current.isDark
         SideEffect { updateBackdropTheme(isDark) }

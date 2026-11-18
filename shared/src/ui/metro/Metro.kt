@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LumiContrast
 
 /**
  * Metro 外壳的设计令牌。
@@ -94,8 +95,29 @@ object Metro {
     val FolderTint: Color
         @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.folderTint
 
+    /**
+     * 压在强调色上的文字与图标颜色。
+     *
+     * 由强调色算出来（白或黑取其对比度高者），因此任何强调色下都能达到
+     * WCAG AA 的 4.5:1。**不要**在这里用 [TextPrimary]：浅色主题下它是近黑色，
+     * 压在深蓝选中行上只有 3.1:1。
+     */
+    val OnAccent: Color
+        @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.onAccent
+
+    /** 磁贴底色：与导航选中行同源，都取当前主题的强调色。 */
+    val AccentFill: Color
+        @Composable @ReadOnlyComposable get() = LocalLumiColors.current.accent
+
     /** 磁贴操作按钮的底衬：压在彩色底板上，因此两种主题都用白色薄膜。 */
-    val TileActionWash: Color get() = Color(0x33FFFFFF)
+    /**
+     * 图块上操作按钮的底衬。
+     *
+     * 不能用固定的半透明白：白色薄膜压在深色字上会糊成一片。
+     * 按底色取前景色（白或黑）再加透明度，两种磁贴上都成立。
+     */
+    @Composable @ReadOnlyComposable
+    fun tileActionWash(fill: Color): Color = LumiContrast.onColor(fill).copy(alpha = 0.20f)
 
     /** 图标位于彩色图块上，两种主题都用纯白。 */
     val StartGlyphTint: Color get() = Color(0xFFFFFFFF)

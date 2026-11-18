@@ -1,4 +1,4 @@
-package org.tetraploid.lumimultiplatform.ui.metro
+﻿package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LumiContrast
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.tappable
@@ -71,6 +73,14 @@ fun ProjectTile(
         label = "tileWash",
     )
 
+    // 磁贴底色就是当前主题的强调色，与导航选中行同源。
+    //
+    // 之前这里混了一点项目自带的颜色想保留区分度，结果反而把主题色洗成灰绿：
+    // 项目色是蓝的，混进绿色里就是一团脏色。磁贴本身就是「这是项目」的信息，
+    // 不需要靠色相再区分一次。
+    val tileFill = Metro.AccentFill
+    val onTile = Metro.OnAccent
+
     Box(
         modifier = modifier
             .height(unitHeight)
@@ -78,7 +88,7 @@ fun ProjectTile(
                 scaleX = scale
                 scaleY = scale
             }
-            .background(project.accent)
+            .background(tileFill)
             // 悬停时叠一层白色薄膜，而不是换底色——磁贴的颜色是它的身份。
             // 薄膜淡入淡出，和按下缩放的节奏保持一致。
             .background(hoverWash)
@@ -95,7 +105,7 @@ fun ProjectTile(
                     text = project.name,
                     // 磁贴标题是版面里最重的一档，单行截断；
                     // 两行会让说明文字被挤出去，而项目名通常很短。
-                    style = Metro.TileTitle,
+                    style = Metro.TileTitle.copy(color = onTile),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -104,17 +114,20 @@ fun ProjectTile(
 
             Spacer(Modifier.height(5.dp))
 
-            // 说明文字：半透明白，弱于标题。
+            // 说明文字：弱于标题。
+            //
+            // 弱化量交给 LumiContrast.faded：它会在「看得出层次」与「仍然达标」
+            // 之间自动取值，不会因为换了强调色就跌出 AA。
             Text(
                 text = project.summary,
-                style = Metro.TileBody,
+                style = Metro.TileBody.copy(color = LumiContrast.faded(onTile, tileFill, 0.10f)),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(Modifier.weight(1f))
 
-            // 底部一行元信息：字号与不透明度都更低，形成三级层次。
+            // 底部一行元信息：字号与层次都更低，形成三级结构。
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,14 +135,14 @@ fun ProjectTile(
             ) {
                 Text(
                     text = project.languages,
-                    style = Metro.TileMeta,
+                    style = Metro.TileMeta.copy(color = LumiContrast.faded(onTile, tileFill, 0.18f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = project.updatedLabel,
-                    style = Metro.TileMeta,
+                    style = Metro.TileMeta.copy(color = LumiContrast.faded(onTile, tileFill, 0.18f)),
                     maxLines = 1,
                 )
             }
@@ -142,8 +155,8 @@ fun ProjectTile(
                     .align(Alignment.TopEnd)
                     .padding(top = 4.dp, end = 4.dp),
             ) {
-                onRename?.let { TileAction(MetroIcons.Edit, it) }
-                onDelete?.let { TileAction(MetroIcons.Delete, it) }
+                onRename?.let { TileAction(MetroIcons.Edit, onTile, tileFill, it) }
+                onDelete?.let { TileAction(MetroIcons.Delete, onTile, tileFill, it) }
             }
         }
     }
@@ -154,16 +167,23 @@ fun ProjectTile(
  *
  * 命中区做大到 22dp，但视觉上只是一个小图标：磁贴面积有限，
  * 常驻两个按钮会打断排版，因此只在悬停时出现。
+ *
+ * 前景与底衬都跟着磁贴底色走：固定的白图标压在白底上会消失。
  */
 @Composable
-private fun TileAction(icon: ImageVector, onClick: () -> Unit) {
+private fun TileAction(
+    icon: ImageVector,
+    onTile: Color,
+    tileFill: Color,
+    onClick: () -> Unit,
+) {
     val interaction = rememberInteractionState()
     Box(
         modifier = Modifier
             .size(22.dp)
-            .tappable(interaction, Metro.TileActionWash, onClick = onClick),
+            .tappable(interaction, Metro.tileActionWash(tileFill), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        MetroIcon(icon = icon, size = 12.dp, tint = Metro.TextPrimary)
+        MetroIcon(icon = icon, size = 12.dp, tint = onTile)
     }
 }

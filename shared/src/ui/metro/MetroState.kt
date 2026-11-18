@@ -1076,7 +1076,7 @@ class MetroState(
     var themeMode by mutableStateOf(LumiThemeMode.System)
         private set
 
-    /** 主题强调色。 */
+    /** 主题强调色（含深浅两版，按当前主题取用）。 */
     var accentColor by mutableStateOf(LumiAccents.Default)
         private set
 
@@ -1110,7 +1110,7 @@ class MetroState(
         persistSettings()
     }
 
-    fun updateAccentColor(value: Color) {
+    fun updateAccentColor(value: LumiAccents.Bucket) {
         accentColor = value
         persistSettings()
     }

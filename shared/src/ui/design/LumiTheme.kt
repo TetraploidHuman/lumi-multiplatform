@@ -30,7 +30,7 @@ enum class LumiThemeMode(val label: String) {
 @Composable
 fun LumiTheme(
     themeMode: LumiThemeMode = LumiThemeMode.System,
-    accent: Color? = null,
+    accent: LumiAccents.Bucket = LumiAccents.Default,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -39,9 +39,9 @@ fun LumiTheme(
         LumiThemeMode.Light -> false
     }
 
+    // 主题与色位都没变时复用同一批令牌缓存。
     val colors = remember(dark, accent) {
-        val base = LumiColors.of(dark)
-        if (accent == null) base else base.withAccent(accent)
+        LumiColors.of(dark).withAccent(accent)
     }
     // 代码字体随包分发，三端渲染一致；UI 字体仍用系统无衬线。
     val codeFamily = rememberLumiCodeFontFamily()

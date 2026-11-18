@@ -51,6 +51,13 @@ data class LumiMetroColors(
     val tileHover: Color,
     val glyphSurface: Color,
     val folderTint: Color,
+    /**
+     * 压在强调色上的文字与图标颜色。
+     *
+     * 必须由强调色**算**出来，不能沿用主题的主文字色：浅色主题的主文字是近黑色，
+     * 压到深蓝选中行上对比度只有 3.1:1，远低于 WCAG 的 4.5:1。
+     */
+    val onAccent: Color,
 )
 
 /**
@@ -86,22 +93,37 @@ data class LumiColors(
     /** Metro 外壳那一套取值。 */
     val metro: LumiMetroColors,
 ) {
-    fun withAccent(accent: Color): LumiColors = copy(
-        accent = accent,
-        accentPressed = lerp(accent, Color.Black, 0.25f),
-        accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
-        selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
-        caret = accent,
-        // 强调色一换，外壳里所有由它派生的项必须一起走，
-        // 否则会留下上一套主题的颜色。
-        metro = metro.copy(
-            navSelected = accent,
-            accentSub = accent.copy(alpha = if (isDark) 0.72f else 0.85f),
-            barSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
-            tileSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
-            folderTint = if (isDark) lerp(accent, Color.White, 0.26f) else accent,
-        ),
-    )
+    /**
+     * 换一套强调色。
+     *
+     * 传色位而不是色值：深浅两个主题的取值由 [LumiAccents.Bucket] 按 MD3 的
+     * tone 表算好，调用方（设置页、持久化层）只关心「哪个色位」。
+     */
+    fun withAccent(bucket: LumiAccents.Bucket): LumiColors {
+        // 界面里的色块（选中行、开关、磁贴）面积大，按 MD3 的容器角色取值：
+        // 深色主题 tone 30 + 文字 tone 90，浅色主题 tone 90 + 文字 tone 10。
+        // 这样色块与文字都被规范钉死，不必再逐个试。
+        val accent = bucket.of(isDark, forContainer = true)
+        val onAccent = bucket.on(isDark, forContainer = true)
+        return copy(
+            accent = accent,
+            accentPressed = LumiTone.atTone(accent, LumiTone.toneOf(accent) - 8),
+            accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
+            selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
+            caret = accent,
+            onAccent = onAccent,
+            // 强调色一换，外壳里所有由它派生的项必须一起走，
+            // 否则会留下上一套主题的颜色。
+            metro = metro.copy(
+                navSelected = accent,
+                accentSub = LumiTone.atTone(accent, LumiTone.toneOf(accent) + 10),
+                barSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+                tileSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+                folderTint = if (isDark) LumiTone.atTone(accent, 80.0) else accent,
+                onAccent = onAccent,
+            ),
+        )
+    }
 
     companion object {
         /**
@@ -109,38 +131,52 @@ data class LumiColors(
          *
          * 深浅两版逐项并排给出：同一个令牌在一行里同时写明深色与浅色取值，
          * 因此新增令牌时不会出现只改了一个主题的漂移。
+         *
+         * [accent] 是色桶而不是单个色值：同一个色相在深色底上要提亮、
+         * 在浅色底上要压深才能都有足够对比度，所以由 [accentFor] 先挑出这一主题的版本。
          */
-        fun of(isDark: Boolean, accent: Color = LumiAccents.Default): LumiColors = LumiColors(
-            isDark = isDark,
-            base = shade(isDark, Color(0xFF000000), Color(0xFFFFFFFF)),
-            surface = shade(isDark, Color(0xFF1F1F1F), Color(0xFFF2F2F2)),
-            layer = shade(isDark, Color(0xFF272727), Color(0xFFFFFFFF)),
-            layerAlt = shade(isDark, Color(0xFF303030), Color(0xFFE6E6E6)),
-            divider = shade(isDark, Color(0x14FFFFFF), Color(0x1A000000)),
-            hover = shade(isDark, Color(0x0FFFFFFF), Color(0x0A000000)),
-            pressed = shade(isDark, Color(0x1FFFFFFF), Color(0x14000000)),
-            accent = accent,
-            accentPressed = lerp(accent, Color.Black, 0.25f),
-            accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
-            onAccent = Color(0xFFFFFFFF),
-            textPrimary = shade(isDark, Color(0xFFFFFFFF), Color(0xFF000000)),
-            textSecondary = shade(isDark, Color(0x99FFFFFF), Color(0x99000000)),
-            textTertiary = shade(isDark, Color(0x61FFFFFF), Color(0x61000000)),
-            error = shade(isDark, Color(0xFFE81123), Color(0xFFC42B1C)),
-            warning = shade(isDark, Color(0xFFFFB900), Color(0xFF9D5D00)),
-            success = shade(isDark, Color(0xFF107C10), Color(0xFF0F7B0F)),
-            editorBackground = shade(isDark, Color(0xFF1B1B1B), Color(0xFFFFFFFF)),
-            gutterBackground = shade(isDark, Color(0xFF1B1B1B), Color(0xFFF2F2F2)),
-            currentLine = shade(isDark, Color(0x0FFFFFFF), Color(0x08000000)),
-            selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
-            caret = accent,
-            metro = metroColors(isDark, accent),
-            syntax = if (isDark) DarkSyntax else LightSyntax,
-        )
+        fun of(
+            isDark: Boolean,
+            accent: () -> Color = LumiAccents.defaultFor(isDark),
+        ): LumiColors {
+            val accent = accent()
+            // 强调色的文字按 MD3 的 tone 表取，而不是现场比较黑白：
+            // 规范保证 tone(10/90) 压在 tone(90/30) 上必然达到 AA 以上。
+            val onAccent = LumiAccents.Default.on(isDark, forContainer = true)
+            return LumiColors(
+                isDark = isDark,
+                base = shade(isDark, Color(0xFF000000), Color(0xFFFFFFFF)),
+                surface = shade(isDark, Color(0xFF1F1F1F), Color(0xFFF2F2F2)),
+                layer = shade(isDark, Color(0xFF272727), Color(0xFFFFFFFF)),
+                layerAlt = shade(isDark, Color(0xFF303030), Color(0xFFE6E6E6)),
+                divider = shade(isDark, Color(0x14FFFFFF), Color(0x1A000000)),
+                hover = shade(isDark, Color(0x0FFFFFFF), Color(0x0A000000)),
+                pressed = shade(isDark, Color(0x1FFFFFFF), Color(0x14000000)),
+                accent = accent,
+                accentPressed = LumiTone.atTone(accent, LumiTone.toneOf(accent) - 8),
+                accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
+                onAccent = onAccent,
+                textPrimary = shade(isDark, Color(0xFFFFFFFF), Color(0xFF000000)),
+                textSecondary = shade(isDark, Color(0x99FFFFFF), Color(0x99000000)),
+                textTertiary = shade(isDark, Color(0x61FFFFFF), Color(0x61000000)),
+                error = shade(isDark, Color(0xFFE81123), Color(0xFFC42B1C)),
+                warning = shade(isDark, Color(0xFFFFB900), Color(0xFF9D5D00)),
+                success = shade(isDark, Color(0xFF107C10), Color(0xFF0F7B0F)),
+                editorBackground = shade(isDark, Color(0xFF1B1B1B), Color(0xFFFFFFFF)),
+                gutterBackground = shade(isDark, Color(0xFF1B1B1B), Color(0xFFF2F2F2)),
+                currentLine = shade(isDark, Color(0x0FFFFFFF), Color(0x08000000)),
+                selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
+                caret = accent,
+                metro = metroColors(isDark, accent),
+                syntax = if (isDark) DarkSyntax else LightSyntax,
+            )
+        }
 
-        fun dark(accent: Color = LumiAccents.Default): LumiColors = of(isDark = true, accent = accent)
+        fun dark(accent: () -> Color = LumiAccents.defaultFor(isDark = true)): LumiColors =
+            of(isDark = true, accent = accent)
 
-        fun light(accent: Color = LumiAccents.Default): LumiColors = of(isDark = false, accent = accent)
+        fun light(accent: () -> Color = LumiAccents.defaultFor(isDark = false)): LumiColors =
+            of(isDark = false, accent = accent)
     }
 }
 
@@ -164,7 +200,7 @@ private fun metroColors(isDark: Boolean, accent: Color): LumiMetroColors = LumiM
     textMuted = shade(isDark, Color(0xFF989896), Color(0xFF6B6B6B)),
     errorText = shade(isDark, Color(0xFFE06C75), Color(0xFFC42B1C)),
     navSelected = accent,
-    accentSub = accent.copy(alpha = if (isDark) 0.72f else 0.85f),
+    accentSub = LumiTone.atTone(accent, LumiTone.toneOf(accent) + 10),
     divider = shade(isDark, Color(0xFF787878), Color(0xFFB8B8B8)),
     barSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
     iconSelected = shade(isDark, Color(0xFF262626), Color(0xFFDEDEDE)),
@@ -173,7 +209,9 @@ private fun metroColors(isDark: Boolean, accent: Color): LumiMetroColors = LumiM
     tileSelected = accent.copy(alpha = if (isDark) 0.20f else 0.14f),
     tileHover = shade(isDark, Color(0x14FFFFFF), Color(0x14000000)),
     glyphSurface = shade(isDark, Color(0xFF2A2A2A), Color(0xFFE4E4E4)),
-    folderTint = if (isDark) lerp(accent, Color.White, 0.26f) else accent,
+    folderTint = if (isDark) LumiTone.atTone(accent, 80.0) else accent,
+    // 压在强调色块上的文字同样按 MD3 的容器角色取。
+    onAccent = LumiAccents.Default.on(isDark, forContainer = true),
 )
 
 /** 深色语法配色：沿用 Visual Studio 的深色主题取值。 */
@@ -203,30 +241,87 @@ private val LightSyntax = LumiSyntaxColors(
 )
 
 /**
- * Win10 调色板里的强调色，供“更多”菜单切换。
+ * 主题强调色。
  *
- * 顺序是 `All` 的顺序，也是选择器里的排列顺序；[Default] 只是其中一项。
+ * 这里只保存**色相种子**（seed），深浅两版由 [LumiTone] 按 Material Design 3
+ * 的规范机械地算出来，不再逐个人手挑亮度。
+ *
+ * MD3（`typescript/scheme/scheme.ts`）里相关角色的 tone 分配：
+ *
+ * | 角色 | 浅色主题 | 深色主题 |
+ * |---|---|---|
+ * | primary | 40 | 80 |
+ * | onPrimary | 100 | 20 |
+ * | primaryContainer | 90 | 30 |
+ * | onPrimaryContainer | 10 | 90 |
+ *
+ * 关键点：MD3 的深色主题给 `onPrimary` 用的是 **tone 20（深色文字）**，
+ * 也就是「亮色块 + 深色文字」。这不是随手决定，而是为了让强调色在深色底上
+ * 依然醒目——若把强调色压暗去迁就白字，色块就会糊进背景。
+ *
+ * 因此这里照搬规范：深色主题的色块取 tone 80，文字取 tone 20。
  */
 object LumiAccents {
-    val WindowsBlue = Color(0xFF0078D7)
-    val Cobalt = Color(0xFF0050EF)
-    val Teal = Color(0xFF00B7C3)
-    val Green = Color(0xFF107C10)
-    val Orange = Color(0xFFEA4300)
-    val Red = Color(0xFFE81123)
-    val Purple = Color(0xFF7160E8)
 
-    val All: List<Color> = listOf(WindowsBlue, Cobalt, Teal, Green, Orange, Red, Purple)
+    /** 一个色位：种子的色相决定深浅两版，彩度由规范给定的 tone 裁剪。 */
+    data class Bucket(val seed: Color) {
+        /** 色块底色。@param forContainer true 时取容器角色的 tone（面积大的块）。 */
+        fun of(isDark: Boolean, forContainer: Boolean = false): Color = when {
+            forContainer && isDark -> LumiTone.atTone(seed, 30.0)
+            forContainer -> LumiTone.atTone(seed, 90.0)
+            isDark -> LumiTone.atTone(seed, 80.0)
+            else -> LumiTone.atTone(seed, 40.0)
+        }
 
-    val Default: Color = WindowsBlue
+        /** 压在 [of] 那个底色上的文字。 */
+        fun on(isDark: Boolean, forContainer: Boolean = false): Color = when {
+            forContainer && isDark -> LumiTone.atTone(seed, 90.0)
+            forContainer -> LumiTone.atTone(seed, 10.0)
+            isDark -> LumiTone.atTone(seed, 20.0)
+            else -> LumiTone.atTone(seed, 100.0)
+        }
+    }
+
+    /** 界面外壳的默认蓝色，与原取样值 #5B92C0 同色相。 */
+    val Shell = Bucket(Color(0xFF5B92C0))
+
+    val WindowsBlue = Bucket(Color(0xFF0078D7))
+    val Cobalt = Bucket(Color(0xFF0050EF))
+    val Teal = Bucket(Color(0xFF00B7C3))
+    val Green = Bucket(Color(0xFF107C10))
+    val Orange = Bucket(Color(0xFFEA4300))
+    val Red = Bucket(Color(0xFFE81123))
+    val Purple = Bucket(Color(0xFF7160E8))
+
+    /** 选择器里的排列顺序。第一项是默认。 */
+    val All: List<Bucket> = listOf(
+        Shell,
+        WindowsBlue,
+        Cobalt,
+        Teal,
+        Green,
+        Orange,
+        Red,
+        Purple,
+    )
+
+    val Default: Bucket = Shell
 
     /**
-     * 颜色与名字的对照表。
+     * 深色或浅色主题的默认强调色，作为 `LumiColors.of` 的默认参数。
      *
-     * 持久化时存名字：色值是 32 位整数，将来微调取值不应让用户的设置失效；
-     * 存名字还能让配置文件保持可读。
+     * 必须与 [LumiColors.withAccent] 取同一个角色，否则 `LumiColors.dark()` 与
+     * `LumiColors.dark().withAccent(Default)` 会给出两种不同的颜色。
      */
-    private val registry: Map<String, Color> = mapOf(
+    fun defaultFor(isDark: Boolean): () -> Color = { Default.of(isDark, forContainer = true) }
+
+    /**
+     * 名字与色位的对照表。
+     *
+     * 持久化时存名字：色值将来微调不应让用户的设置失效，配置文件也保持可读。
+     */
+    private val registry: Map<String, Bucket> = mapOf(
+        "Shell" to Shell,
         "WindowsBlue" to WindowsBlue,
         "Cobalt" to Cobalt,
         "Teal" to Teal,
@@ -236,10 +331,10 @@ object LumiAccents {
         "Purple" to Purple,
     )
 
-    fun nameOf(color: Color): String =
-        registry.entries.firstOrNull { it.value == color }?.key ?: "WindowsBlue"
+    fun nameOf(bucket: Bucket): String =
+        registry.entries.firstOrNull { it.value == bucket }?.key ?: "Shell"
 
-    fun byName(name: String): Color? = registry[name]
+    fun byName(name: String): Bucket? = registry[name]
 }
 
 val LocalLumiColors = staticCompositionLocalOf { LumiColors.dark() }
