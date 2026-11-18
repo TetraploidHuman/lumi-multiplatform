@@ -323,12 +323,17 @@ private fun startTile(
     }
 }
 
-/** 第一组：应用的各个页面。
+/**
+ * 第一组：应用的页面入口，外加一排占位图块。
+ *
+ * 布局保持原有的 2 行 x 6 单位：
  *
  *   projects(4x2)  editor     startMenu
- *   settings(2x2)  about(2x2)
+ *                  settings   about
+ *   files(2x2)     nvidia(2x2)   intel(2x2)
  *
- * 全是真实入口，点击即跳到对应页面。
+ * 第一行是真实入口；第二行是占位——有图标与名字、点击不动，
+ * 等对应功能做出来再逐个替换。它们填满栅格，开始屏幕才不会塌成一行。
  */
 @Composable
 private fun FeatureTiles(unit: Dp, gap: Dp, state: MetroState) {
@@ -346,15 +351,19 @@ private fun FeatureTiles(unit: Dp, gap: Dp, state: MetroState) {
                 }
             }
         }
+        TileRow(gap) {
+            startTile(MetroStartData.files, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.nvidia, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.intel, unit, gap, state, cols = 2, rows = 2)
+        }
     }
 }
 
 /**
  * 第二组：真实项目。
  *
- * 按项目列表生成，每块对应一个项目；点击打开它。
- * 没有任何项目时不留空位——那会让一屏图块看起来像还没做完，
- * 因此整组隐藏，由调用方决定是否显示。
+ * 每行两块（4x2 与 2x2），与第一组的栅格对齐。
+ * 项目不足两块时用占位图块补齐，保证这一组不会只剩半行。
  */
 @Composable
 private fun ProjectTiles(
@@ -363,20 +372,27 @@ private fun ProjectTiles(
     gap: Dp,
     state: MetroState,
 ) {
-    // 每行两块，宽度交替 4x2 与 2x2，保持与第一组相同的节奏。
-    val rows = projects.chunked(2)
+    val slots = projects.take(MAX_PROJECT_TILES)
+    // 至少铺满两行，与第一组的高度对齐。
+    val rows = maxOf(2, (slots.size + 1) / 2)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        rows.forEach { row ->
+        repeat(rows) { rowIndex ->
             TileRow(gap) {
-                row.forEachIndexed { index, project ->
-                    val tile = MetroStartData.projectTile(project)
-                    val cols = if (row.size == 1) 6 else if (index == 0) 4 else 2
-                    startTile(tile, unit, gap, state = state, cols = cols, rows = 2)
+                repeat(2) { columnIndex ->
+                    val project = slots.getOrNull(rowIndex * 2 + columnIndex)
+                    // 靠左的块宽、靠右的块窄，与第一行的节奏一致。
+                    val cols = if (columnIndex == 0) 4 else 2
+                    val tile = project?.let(MetroStartData::projectTile)
+                        ?: MetroStartData.placeholderAt(rowIndex, columnIndex)
+                    startTile(tile, unit, gap, state, cols = cols, rows = 2)
                 }
             }
         }
     }
 }
+
+/** 一组里最多放几个项目：再多就该去项目页看，而不是塞满开始屏幕。 */
+private const val MAX_PROJECT_TILES = 4
 
 /** 一串图块上方的标题。 */
 @Composable

@@ -50,8 +50,12 @@ fun MetroStartCell(
 ) {
     require(cols >= rows) { "Tile \"${tile.label}\" must not be taller than wide ($cols x $rows)" }
 
+    // 1x1 的图块太小，塞进图标再配一行字只会两边都挤。
+    // 系统开始屏幕里这种最小块也只有图标，文字留给更大的块。
+    val showCaption = tile.caption != null && (cols > 1 || rows > 1)
+
     val interaction = rememberInteractionState()
-    // 中性图块跟随主题强调色；品牌图块保留自己的颜色。
+    // 中性图块跟随主题强调色；品牌色图块保留自己的颜色。
     val fill = tile.accent ?: LocalLumiColors.current.accent
     // 文字色同样由主题给出（MD3 的容器角色），品牌色才需要现场计算。
     val onTile = tile.accent
@@ -67,11 +71,11 @@ fun MetroStartCell(
             .metroClickable(interaction, onClick = onClick)
             .clipToBounds(),
     ) {
-        GlyphContent(tile, cols, rows, onTile)
+        GlyphContent(tile, cols, rows, onTile, showCaption)
 
-        tile.caption?.let { caption ->
+        if (showCaption) {
             Text(
-                text = caption,
+                text = tile.caption.orEmpty(),
                 style = Metro.StartTileCaption.copy(color = onTile),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -89,14 +93,22 @@ fun MetroStartCell(
 }
 
 @Composable
-private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int, onTile: Color) {
+private fun GlyphContent(
+    tile: MetroStartTile,
+    cols: Int,
+    rows: Int,
+    onTile: Color,
+    showCaption: Boolean,
+) {
     val glyphSize = when {
         cols >= 3 && rows >= 2 -> 52.dp
         cols >= 2 && rows >= 2 -> 44.dp
         cols >= 2 -> 30.dp
-        else -> 24.dp
+        // 1x1 只有图标，可以画得比原来大一些，小块的辨识度靠它。
+        else -> 30.dp
     }
-    Box(Modifier.fillMaxSize().padding(bottom = if (tile.caption != null) 14.dp else 0.dp)) {
+    // 没有文字时不需要为它让出底部空间，图标因此真正居中。
+    Box(Modifier.fillMaxSize().padding(bottom = if (showCaption) 14.dp else 0.dp)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (tile.icon != null) {
                 MetroIcon(icon = tile.icon, size = glyphSize, tint = onTile)
