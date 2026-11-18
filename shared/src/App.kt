@@ -55,6 +55,7 @@ fun App() {
                 when (current) {
                     LumiDestination.Start -> MetroStartScreen(
                         wallpaper = MetroWallpaper.default,
+                        state = state,
                     )
                     is LumiDestination.Files -> MetroversalScreen(
                         wallpaper = MetroWallpaper.default,

@@ -923,6 +923,20 @@ class MetroState(
         openPage(MetroPage.Editor)
     }
 
+    /**
+     * 按名字打开项目。
+     *
+     * 供开始屏幕的图块使用：图块是静态描述，只能记住项目名，
+     * 项目本身可能已被改名或删除，因此这里找不到就什么也不做。
+     *
+     * @return 是否找到并打开了该项目
+     */
+    fun openProjectByName(name: String): Boolean {
+        val project = projects.firstOrNull { it.name == name } ?: return false
+        enterProject(project)
+        return true
+    }
+
     /** 取某页的轨迹；尚未访问过的页面返回它的根位置。 */
     private fun trailOf(target: MetroPage): FolderTrail =
         trails[target] ?: FolderTrail.of(target)

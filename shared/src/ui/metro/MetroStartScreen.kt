@@ -1,4 +1,4 @@
-package org.tetraploid.lumimultiplatform.ui.metro
+﻿package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +37,7 @@ import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 @Composable
 fun MetroStartScreen(
     wallpaper: MetroWallpaper,
+    state: MetroState,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -52,7 +53,9 @@ fun MetroStartScreen(
             // 和文件浏览器共用同一条标题栏，切换页面时按钮因此不会跳位。
             MetroCaptionBar()
             StartContent(
-                groupTitles = listOf("高效工作", "浏览"),
+                groupTitles = listOf("功能", "项目"),
+                projects = state.projectCards,
+                state = state,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
@@ -120,6 +123,8 @@ private val BoardPadding = 24.dp
 @Composable
 private fun StartContent(
     groupTitles: List<String>,
+    projects: List<MetroProject>,
+    state: MetroState,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
@@ -130,7 +135,15 @@ private fun StartContent(
         val scrollY = rememberScrollState()
 
         val content: @Composable () -> Unit = {
-            Board(board.sideBySide, groupTitles, board.unit, board.gap, board.groupGap)
+            Board(
+                board.sideBySide,
+                groupTitles,
+                projects,
+                board.unit,
+                board.gap,
+                board.groupGap,
+                state,
+            )
         }
 
         // 两种独立布局，而不是一个布局挂条件修饰符。板面放得下时相对视口居中，
@@ -234,17 +247,19 @@ private fun solveBoard(
 private fun Board(
     sideBySide: Boolean,
     groupTitles: List<String>,
+    projects: List<MetroProject>,
     unit: Dp,
     gap: Dp,
     groupGap: Dp,
+    state: MetroState,
 ) {
     if (sideBySide) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(groupGap),
             verticalAlignment = Alignment.Top,
         ) {
-            StartGroup(groupTitles[0]) { WorkTiles(unit, gap) }
-            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap) }
+            StartGroup(groupTitles[0]) { FeatureTiles(unit, gap, state) }
+            StartGroup(groupTitles[1]) { ProjectTiles(projects, unit, gap, state) }
         }
     } else {
         Column(
@@ -254,8 +269,8 @@ private fun Board(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(groupGap),
         ) {
-            StartGroup(groupTitles[0]) { WorkTiles(unit, gap) }
-            StartGroup(groupTitles[1]) { BrowseTiles(unit, gap) }
+            StartGroup(groupTitles[0]) { FeatureTiles(unit, gap, state) }
+            StartGroup(groupTitles[1]) { ProjectTiles(projects, unit, gap, state) }
         }
     }
 }
@@ -287,63 +302,78 @@ private fun startTile(
     tile: MetroStartTile,
     unit: Dp,
     gap: Dp,
+    state: MetroState,
     cols: Int = 1,
     rows: Int = 1,
 ) {
     val navigate = LocalNavigate.current
     MetroStartCell(tile, unit, cols = cols, rows = rows, gap = gap) {
         when (val action = tile.action) {
-            is MetroStartAction.OpenFiles -> navigate(LumiDestination.Files(action.navLabel))
-            is MetroStartAction.Launch -> Unit
+            // 图块与侧栏条目是同一个目标，因此直接跳到那一页，
+            // 而不是先把用户送回文件浏览器再让他自己点。
+            is MetroStartAction.OpenPage -> navigate(LumiDestination.Files(action.page.title))
+            is MetroStartAction.OpenProject -> {
+                // 先跳到文件浏览器，再让它切到编辑器：
+                // 这样返回键能回到项目页，而不是直接退回开始屏幕。
+                navigate(LumiDestination.Files(MetroPage.Projects.title))
+                state.openProjectByName(action.name)
+            }
+            MetroStartAction.Placeholder -> Unit
         }
     }
 }
 
-/** 第一组，两条 6 单位的带：
+/** 第一组：应用的各个页面。
  *
- *   mail(4x2)  word  excel
- *   edge(2x2)  nvidia(2x2)  intel(2x2)
- *   （mail 跨满右侧 2x2 块的两行）
+ *   projects(4x2)  editor     startMenu
+ *   settings(2x2)  about(2x2)
+ *
+ * 全是真实入口，点击即跳到对应页面。
  */
 @Composable
-private fun WorkTiles(unit: Dp, gap: Dp) {
+private fun FeatureTiles(unit: Dp, gap: Dp, state: MetroState) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         TileRow(gap) {
-            startTile(MetroStartData.mail, unit, gap, cols = 4, rows = 2)
+            startTile(MetroStartData.projects, unit, gap, state, cols = 4, rows = 2)
             TileColumn(gap) {
                 TileRow(gap) {
-                    startTile(MetroStartData.word, unit, gap)
-                    startTile(MetroStartData.excel, unit, gap)
+                    startTile(MetroStartData.editor, unit, gap, state)
+                    startTile(MetroStartData.startMenu, unit, gap, state)
                 }
                 TileRow(gap) {
-                    startTile(MetroStartData.powerpoint, unit, gap)
-                    startTile(MetroStartData.store, unit, gap)
+                    startTile(MetroStartData.settings, unit, gap, state)
+                    startTile(MetroStartData.about, unit, gap, state)
                 }
             }
         }
-        TileRow(gap) {
-            startTile(MetroStartData.edge, unit, gap, cols = 2, rows = 2)
-            startTile(MetroStartData.nvidia, unit, gap, cols = 2, rows = 2)
-            startTile(MetroStartData.intel, unit, gap, cols = 2, rows = 2)
-        }
     }
 }
 
-/** 第二组，同样 6 单位宽：
+/**
+ * 第二组：真实项目。
  *
- *   files(4x2)     twitter(2x2)
- *   anime(2x2)     bilibili(4x2)
+ * 按项目列表生成，每块对应一个项目；点击打开它。
+ * 没有任何项目时不留空位——那会让一屏图块看起来像还没做完，
+ * 因此整组隐藏，由调用方决定是否显示。
  */
 @Composable
-private fun BrowseTiles(unit: Dp, gap: Dp) {
+private fun ProjectTiles(
+    projects: List<MetroProject>,
+    unit: Dp,
+    gap: Dp,
+    state: MetroState,
+) {
+    // 每行两块，宽度交替 4x2 与 2x2，保持与第一组相同的节奏。
+    val rows = projects.chunked(2)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        TileRow(gap) {
-            startTile(MetroStartData.files, unit, gap, cols = 4, rows = 2)
-            startTile(MetroStartData.twitter, unit, gap, cols = 2, rows = 2)
-        }
-        TileRow(gap) {
-            startTile(MetroStartData.anime, unit, gap, cols = 2, rows = 2)
-            startTile(MetroStartData.bilibili, unit, gap, cols = 4, rows = 2)
+        rows.forEach { row ->
+            TileRow(gap) {
+                row.forEachIndexed { index, project ->
+                    val tile = MetroStartData.projectTile(project)
+                    val cols = if (row.size == 1) 6 else if (index == 0) 4 else 2
+                    startTile(tile, unit, gap, state = state, cols = cols, rows = 2)
+                }
+            }
         }
     }
 }

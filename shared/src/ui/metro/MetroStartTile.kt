@@ -18,12 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
-import org.jetbrains.compose.resources.painterResource
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LumiContrast
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
@@ -70,10 +67,7 @@ fun MetroStartCell(
             .metroClickable(interaction, onClick = onClick)
             .clipToBounds(),
     ) {
-        when {
-            tile.mosaic.isNotEmpty() -> MosaicContent(tile)
-            else -> GlyphContent(tile, cols, rows, onTile)
-        }
+        GlyphContent(tile, cols, rows, onTile)
 
         tile.caption?.let { caption ->
             Text(
@@ -113,26 +107,3 @@ private fun GlyphContent(tile: MetroStartTile, cols: Int, rows: Int, onTile: Col
     }
 }
 
-@Composable
-private fun MosaicContent(tile: MetroStartTile) {
-    Column(Modifier.fillMaxSize()) {
-        tile.mosaic.chunked(2).forEach { row ->
-            Row(Modifier.weight(1f)) {
-                row.forEach { name ->
-                    val res = metroThumbnails[name]
-                    if (res != null) {
-                        Image(
-                            painter = painterResource(res),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.weight(1f).fillMaxSize(),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f).fillMaxSize())
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
