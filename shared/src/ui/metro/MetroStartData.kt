@@ -79,21 +79,11 @@ object MetroStartData {
         caption = "关于",
     )
 
-    /** 第一行的固定项，顺序即开始屏幕上的顺序。 */
-    val fixedTiles: List<MetroStartTile> = listOf(projects, editor, startMenu, settings, about)
-
     // ---- 占位 -----------------------------------------------------------
     //
     // 这些图块显示图标与名字，但点击不做任何事：
     // 它们占据栅格、维持开始屏幕的满铺观感，等对应功能做出来再替换。
     // 判断依据是 [MetroStartAction.Placeholder]，不需要额外样式。
-
-    val mail = MetroStartTile(
-        label = "邮件",
-        action = MetroStartAction.Placeholder,
-        icon = MetroIcons.Mail,
-        caption = "邮件",
-    )
 
     val nvidia = MetroStartTile(
         label = "NVIDIA",
@@ -111,18 +101,6 @@ object MetroStartData {
     val excel = MetroStartTile(label = "Excel", action = MetroStartAction.Placeholder)
     val store = MetroStartTile(label = "Store", action = MetroStartAction.Placeholder)
     val twitter = MetroStartTile(label = "Twitter", action = MetroStartAction.Placeholder)
-
-    val bilibili = MetroStartTile(
-        label = "哔哩哔哩动画",
-        action = MetroStartAction.Placeholder,
-        caption = "哔哩哔哩动画",
-    )
-
-    val anime = MetroStartTile(
-        label = "番剧",
-        action = MetroStartAction.Placeholder,
-        caption = "相册",
-    )
 
     /** 第二行左侧那块：与第一行的「项目」同宽。 */
     val files = MetroStartTile(

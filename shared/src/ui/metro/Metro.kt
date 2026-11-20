@@ -119,9 +119,6 @@ object Metro {
     @Composable @ReadOnlyComposable
     fun tileActionWash(fill: Color): Color = LumiContrast.onColor(fill).copy(alpha = 0.20f)
 
-    /** 图标位于彩色图块上，两种主题都用纯白。 */
-    val StartGlyphTint: Color get() = Color(0xFFFFFFFF)
-
     /**
      * 标准外壳底色：悬停时为悬停色，否则透明。
      *
@@ -233,9 +230,6 @@ object Metro {
     val BodyText: TextStyle
         @Composable @ReadOnlyComposable get() =
             TextStyle(fontFamily = sans, fontSize = 14.sp, color = TextPrimary)
-
-    val BodyMuted: TextStyle
-        @Composable @ReadOnlyComposable get() = BodyText.copy(color = TextMuted)
 
     /** 页面标题：比正文大一档，是命令栏上的视觉起点。 */
     val PageTitle: TextStyle
