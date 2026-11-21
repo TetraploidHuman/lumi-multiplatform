@@ -79,9 +79,13 @@ private const val TILE_GAP_RATIO = 0.076f
 private const val GROUP_UNITS = 6f + 5f * TILE_GAP_RATIO
 private const val GROUP_GAP_RATIO = 1.657f
 
-/** 各组高度（单位数）：第一组两条 2 行带，第二组三条。 */
-private const val WORK_UNITS_H = 4f + 3f * TILE_GAP_RATIO
-private const val BROWSE_UNITS_H = 6f + 5f * TILE_GAP_RATIO
+/**
+ * 各组高度（单位数）。
+ *
+ * 两个分组现在都是 2 行（4 单位 + 3 条沟槽），因此是同一个值；
+ * 合并成一个常量，避免以后只改其中一个导致两组高度不齐。
+ */
+private const val GROUP_UNITS_H = 4f + 3f * TILE_GAP_RATIO
 
 /** 板面最多允许占用的窗口宽度比例。
  *
@@ -89,6 +93,9 @@ private const val BROWSE_UNITS_H = 6f + 5f * TILE_GAP_RATIO
  * 取值小于 1，图块才不会在宽桌面窗口里被拉满。
  */
 private const val BoardWidthRatio = 0.62f
+
+/** 一组里最多放几个项目：再多就该去项目页看，而不是塞满开始屏幕。 */
+private const val MAX_PROJECT_TILES = 4
 
 /** 1x1 图块的尺寸上限，防止超大窗口在比例之后仍然过大。 */
 private val MaxTileUnit = 96.dp
@@ -209,9 +216,9 @@ private fun solveBoard(
     val allowedWidth = (viewportWidth * BoardWidthRatio).coerceAtMost(available)
     val unitsWide = if (sideBySide) sideBySideUnits else GROUP_UNITS
     val unitsTall = if (sideBySide) {
-        maxOf(WORK_UNITS_H, BROWSE_UNITS_H)
+        GROUP_UNITS_H
     } else {
-        WORK_UNITS_H + BROWSE_UNITS_H + GROUP_GAP_RATIO
+        GROUP_UNITS_H * 2 + GROUP_GAP_RATIO
     }
 
     // 同一个未知量受两个约束：板面要**同时**横竖放得下。
@@ -242,7 +249,12 @@ private fun solveBoard(
     )
 }
 
-/** 分组：并排或上下堆叠。 */
+/**
+ * 分组：并排或上下堆叠。
+ *
+ * 两组内容本身与排列方向无关，因此先收成一个 lambda，
+ * 两个分支只负责「横排还是竖排」，不必各写一遍内容。
+ */
 @Composable
 private fun Board(
     sideBySide: Boolean,
@@ -253,14 +265,17 @@ private fun Board(
     groupGap: Dp,
     state: MetroState,
 ) {
+    val groups: @Composable () -> Unit = {
+        StartGroup(groupTitles[0]) { FeatureTiles(unit, gap, state) }
+        StartGroup(groupTitles[1]) { ProjectTiles(projects, unit, gap, state) }
+    }
+
     if (sideBySide) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(groupGap),
             verticalAlignment = Alignment.Top,
-        ) {
-            StartGroup(groupTitles[0]) { FeatureTiles(unit, gap, state) }
-            StartGroup(groupTitles[1]) { ProjectTiles(projects, unit, gap, state) }
-        }
+            content = { groups() },
+        )
     } else {
         Column(
             // 撑满可用宽度，图块才会相对窗口居中，
@@ -268,10 +283,8 @@ private fun Board(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(groupGap),
-        ) {
-            StartGroup(groupTitles[0]) { FeatureTiles(unit, gap, state) }
-            StartGroup(groupTitles[1]) { ProjectTiles(projects, unit, gap, state) }
-        }
+            content = { groups() },
+        )
     }
 }
 
@@ -390,9 +403,6 @@ private fun ProjectTiles(
         }
     }
 }
-
-/** 一组里最多放几个项目：再多就该去项目页看，而不是塞满开始屏幕。 */
-private const val MAX_PROJECT_TILES = 4
 
 /** 一串图块上方的标题。 */
 @Composable
