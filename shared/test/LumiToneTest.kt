@@ -72,6 +72,24 @@ class LumiToneTest {
     }
 
     @Test
+    fun theAccentPickerPreviewsTheColourTheUiActuallyUses() {
+        // 选择器里的色块必须等于界面里色块实际用的颜色。
+        // 曾经这里漏了 forContainer，取到 primary 角色（浅色主题 tone 40 偏深），
+        // 而界面用的是容器角色（tone 90 很浅）——看上去就像「颜色搞反了」。
+        for (bucket in LumiAccents.All) {
+            for (isDark in listOf(true, false)) {
+                val applied = LumiColors.of(isDark).withAccent(bucket).metro.navSelected
+                val preview = bucket.of(isDark, forContainer = true)
+                assertEquals(
+                    applied,
+                    preview,
+                    "$bucket isDark=$isDark: picker preview differs from the applied colour",
+                )
+            }
+        }
+    }
+
+    @Test
     fun textOnTheAccentIsReadableForEverySeedInBothThemes() {
         // 规范给出的 tone 组合必须真的达标——这是照搬规范的最终目的。
         for (bucket in LumiAccents.All) {

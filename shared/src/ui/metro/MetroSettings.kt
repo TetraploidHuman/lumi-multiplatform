@@ -144,9 +144,13 @@ private fun AccentRow(state: MetroState) {
         }
         Spacer(Modifier.width(16.dp))
         Row {
+            // 取容器角色，与界面里色块（选中行、磁贴）实际用的那一套一致。
+            // 不能用 primary 角色：浅色主题下它是 tone 40 的偏深色，
+            // 摆在这里会让人以为选出来是深色，实际用上却是 tone 90 的浅色。
+            val isDark = LocalLumiColors.current.isDark
             LumiAccents.All.forEach { bucket ->
                 AccentSwatch(
-                    color = bucket.of(LocalLumiColors.current.isDark),
+                    color = bucket.of(isDark, forContainer = true),
                     selected = state.accentColor == bucket,
                     onClick = { state.updateAccentColor(bucket) },
                 )
