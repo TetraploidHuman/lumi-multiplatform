@@ -145,9 +145,12 @@ fun List<MetroTile>.sortedByNewest(): List<MetroTile> =
  * 示例源码：都是能被 Lumi 编译器直接跑通的真实程序。
  *
  * 之所以是 `internal` 而不是 `private`：编辑器里给用户看的示例必须和语言实现同步演进，
- * 因此由 `SampleSourceTest` 逐份编译并运行一遍。示例用上编译器不认的语法
- * （例如曾经的 `[1, 2]` 字面量、`some` 小写构造子、`$name` 简写插值）时，
- * 用户第一次点运行就会看到一个红彤彤的报错，而不是 hello world。
+ * 因此由 `SampleSourceTest` 逐份编译并运行、**并断言精确输出**。
+ *
+ * 断言输出而不只是断言「能编译」，是因为这两种偏差都出现过：
+ * - `[1, 2]` 字面量、小写 `some`/`none` 构造子会让示例直接报错；
+ * - `"$name"` 在这门语言里不是插值（只认 `${…}`），`$` 会原样打印出来——
+ *   示例能跑，但答案悄悄是错的，比红字更难发现。
  */
 internal fun sampleSource(fileName: String): String = when (fileName) {
     "main.lumi" -> """
