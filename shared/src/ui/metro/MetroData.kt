@@ -141,8 +141,15 @@ fun List<MetroTile>.sortedByNewest(): List<MetroTile> =
  * 因此按文件名挑一段有代表性的示例，而不是给每个文件都塞同一段文本。
  * 未知文件名回落到一段最小的模块骨架。
  */
-/** 示例源码：都是能被 Lumi 编译器直接跑通的真实程序。 */
-private fun sampleSource(fileName: String): String = when (fileName) {
+/**
+ * 示例源码：都是能被 Lumi 编译器直接跑通的真实程序。
+ *
+ * 之所以是 `internal` 而不是 `private`：编辑器里给用户看的示例必须和语言实现同步演进，
+ * 因此由 `SampleSourceTest` 逐份编译并运行一遍。示例用上编译器不认的语法
+ * （例如曾经的 `[1, 2]` 字面量、`some` 小写构造子、`$name` 简写插值）时，
+ * 用户第一次点运行就会看到一个红彤彤的报错，而不是 hello world。
+ */
+internal fun sampleSource(fileName: String): String = when (fileName) {
     "main.lumi" -> """
         // Lumi 的入口是一个叫 main 的零参数块。
         module Main
@@ -153,7 +160,7 @@ private fun sampleSource(fileName: String): String = when (fileName) {
 
             val a = 1 + 1
             val b = 2 + 2
-            println("${'$'}a 加 ${'$'}b 等于 ${'$'}{a + b}")
+            println("${'$'}{a} 加 ${'$'}{b} 等于 ${'$'}{a + b}")
 
             println(twice(21))
         }
@@ -201,8 +208,8 @@ private fun sampleSource(fileName: String): String = when (fileName) {
         module Vm
 
         val main = {
-            val xs = [1, 2, 3, 4, 5]
-            for x in xs {
+            val xs = listOf(1, 2, 3, 4, 5)
+            for x in xs do {
                 println(x * x)
             }
         }
@@ -214,14 +221,14 @@ private fun sampleSource(fileName: String): String = when (fileName) {
 
         val describe(x) = {
             x match {
-                none do "空"
-                some(v) do "值 ${'$'}v"
+                None do "空"
+                Some(v) do "值 ${'$'}{v}"
             }
         }
 
         val main = {
-            println(describe(some(42)))
-            println(describe(none))
+            println(describe(Some(42)))
+            println(describe(None))
         }
     """.trimIndent()
 
@@ -232,16 +239,18 @@ private fun sampleSource(fileName: String): String = when (fileName) {
         val main = {
             val pi = 3.14159
             println(pi)
-            println("圆周率约等于 ${'$'}pi")
+            println("圆周率约等于 ${'$'}{pi}")
         }
     """.trimIndent()
 
+    // 文件名要拼进 Lumi 源码：这里用 `${'$'}{...}` 只是 Kotlin 侧的转义，
+    // 真正写进源码的是 `"Hello from <名字>"` —— 不能把 `fileName` 当 Lumi 变量。
     else -> """
-        // ${'$'}{fileName}
+        // ${fileName}
         module Sample
 
         val main = {
-            println("Hello from ${'$'}{fileName}")
+            println("Hello from $fileName")
         }
     """.trimIndent()
 }

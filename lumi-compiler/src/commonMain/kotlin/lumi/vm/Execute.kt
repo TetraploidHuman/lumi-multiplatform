@@ -29,15 +29,16 @@ internal class Vm(
     var refs: Map<Int, ValueRef> = emptyMap()
 
     /**
-     * 调用栈：**只存 Proto 下标**（`-1` 表示内建回调这一层）。
+     * 调用栈：**只存 Proto 下标与展示名**（`-1` 表示内建回调这一层）。
      *
-     * 99.99% 的调用永远不会 trap，所以热路径不为名字/行号分配任何对象：每次调用只做
-     * 两次数组写，名字与行号只在 [frames] 里（**只有出错才走**）才渲染。
+     * 99.99% 的调用永远不会 trap，所以热路径不为行号分配任何对象：每次调用只做
+     * 几次数组写与一次已有字符串的引用拷贝，行号只在 [frames] 里（**只有出错才走**）才渲染。
      */
     private val callStack = IntArray(LUMI_MAX_DEPTH + 64)
+    private val callLabels = arrayOfNulls<String>(LUMI_MAX_DEPTH + 64)
     private var top: Int = 0
 
-    /** 每一层的 `pc`，供 [frames] 定位到调用点的那条指令。 */
+    /** 每一层发起调用时的 `pc`，供 [frames] 定位到调用点的那条指令。 */
     private val callPc = IntArray(LUMI_MAX_DEPTH + 64)
 
     var depth: Int = 0
@@ -45,25 +46,40 @@ internal class Vm(
     override fun trap(message: String, span: Span?): Nothing =
         throw LumiTrap(message, span, frames())
 
-    /** 只在出错路径调用：把 Proto 下标还原成可读的调用栈（最内层在前）。 */
+    /**
+     * 只在出错路径调用：还原可读的调用栈（最内层在前）。
+     *
+     * 每层显示「函数名 + 它在源码的哪一行把内层调起来」：位置取自**调用者**帧记下的
+     * `callPc`，而不是本帧自己的 pc。这样最内层不会与 `printTrap` 打印的出错位置重复，
+     * 输出也与树遍历解释器逐字节一致。
+     */
     fun frames(): List<String> = (top - 1 downTo 0).map { i ->
         val idx = callStack[i]
-        val name = if (idx >= 0) module.protos[idx].name else "<内建回调>"
-        val at = if (idx >= 0) module.protos[idx].spans.getOrNull(callPc[i]) else null
+        // 入口帧固定叫 `main`：解释器那边也是这么写的，两个后端的调用栈因此逐字相同。
+        val name = when {
+            i == 0 -> "main"
+            idx >= 0 -> callLabels[i] ?: module.protos[idx].name
+            else -> "<内建回调>"
+        }
+        val at = if (i > 0) module.protos[callStack[i - 1]].spans.getOrNull(callPc[i - 1]) else null
         if (at != null) "$name ($at)" else name
     }
 
-    /** 压入一层调用帧（热路径：两次数组写，不分配）。 */
-    fun pushFrame(protoIdx: Int) {
+    /** 压入一层调用帧（热路径：几次数组写，不分配）。 */
+    fun pushFrame(protoIdx: Int, label: String) {
         if (top < callStack.size) {
             callStack[top] = protoIdx
+            callLabels[top] = label
             top++
         }
         depth++
     }
 
     fun popFrame() {
-        if (top > 0) top--
+        if (top > 0) {
+            callLabels[top - 1] = null
+            top--
+        }
         depth--
     }
 
@@ -286,7 +302,8 @@ private fun execClosure(vm: Vm, regs: Array<Value?>, a: Int, protoIdx: Int, span
     val lam = child.lambda ?: vm.trap("CLOSURE 目标不是闭包 Proto", span)
     val captured = HashMap<Int, Value>()
     for (cap in child.captures) captured[cap.targetSlot] = captureAt(vm, regs, cap, span)
-    vm.store(regs, a, ValueClosure(lam, captured, "<闭包>", protoIdx))
+    // 闭包自己的名字就是它所属绑定的名字（Proto 名已按此约定生成）。
+    vm.store(regs, a, ValueClosure(lam, captured, child.name, protoIdx))
 }
 
 /** 数据类指令：只读写寄存器，不碰调用栈。 */
@@ -356,7 +373,7 @@ internal fun callValue(
     is ValueClosure -> {
         if (vm.depth >= LUMI_MAX_DEPTH) vm.trap("调用栈过深（可能是无限递归）", span)
         val protoIdx = vm.protoOf(callee, span)
-        vm.pushFrame(protoIdx)
+        vm.pushFrame(protoIdx, label)
         try {
             execProto(vm, protoIdx, args, callee.captured, label, span, argRegs, argBase, argCount)
         } finally {

@@ -100,11 +100,17 @@ internal fun doBody(s0: PState): Pair<AstBlock, PState> {
     return body(afterDo)
 }
 
-/** 写 `{` 时是块，否则是单个表达式（支持单行无括号）。 */
+/**
+ * 写 `{` 时是块，否则是单条语句（支持单行无括号）。
+ *
+ * 单条语句也要走 [stmt] 而不是只走表达式：`for i in xs do n = n + i` 与
+ * `if c do val x = 1 else …` 都是合法的单语句体，只解析表达式会把 `=`
+ * 当成「多余内容」而报错。
+ */
 internal fun body(s0: PState): Pair<AstBlock, PState> {
     if (at(s0, TokenKind.LBRACE)) return block(s0)
-    val (expression, after) = expr(s0)
-    return singletonBlock(expression) to after
+    val (statement, after) = stmt(s0)
+    return AstBlock(listOf(statement), statement.span) to after
 }
 
 /** 裸的 `9223372036854775808` 不是合法字面量；只有前面有 `-` 才行。 */

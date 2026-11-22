@@ -118,9 +118,13 @@ internal class Compiler {
 
     /**
      * 在父帧发出 CLOSURE：先确保子 Proto 存在，再按父 [RegAlloc] 填好 sourceReg。
+     *
+     * 子 Proto 沿用父帧的名字：Proto 名字就是**顶层绑定的名字**（`Demo.square`），
+     * 调用栈因此显示 `Demo.square`，而不是 `Demo.square.<闭包>.<闭包>` 这种按嵌套层数
+     * 越叠越长的后缀。嵌套闭包属于同一个绑定，报错时看到绑定名就够定位了。
      */
     fun emitClosure(parent: ProtoEmit, lam: CoreLambda, dest: Int, span: Span?) {
-        val protoIdx = compileLambda(lam, parent.name + ".<闭包>")
+        val protoIdx = compileLambda(lam, parent.name)
         val child = protos[protoIdx]
         val fixed = child.captures.mapIndexed { i, cap ->
             val srcSlot = lam.captures[i].sourceSlot

@@ -12,6 +12,9 @@ class LumiTrap(message: String, val span: Span?, val frames: List<String>) : Run
  *
  * **不预先拼成字符串**：渲染要走 `Span.toString()`，而行列号是两次二分查找。每次函数调用
  * 都算一遍纯属浪费——绝大多数调用永远不会 trap。存 `(label, span)`，真要打印时才 [render]。
+ *
+ * [span] 是**调用点**：`main` 调 `f`、`f` 又调 `g` 时，栈里能看到两条调用语句各自的位置，
+ * 而不是三个函数声明的行号。
  */
 class Frame(val label: String, val span: Span?) {
     fun render(): String = span?.let { "$label ($it)" } ?: label
