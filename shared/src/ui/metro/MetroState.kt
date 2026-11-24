@@ -996,6 +996,10 @@ class MetroState(
     var tabSize by mutableStateOf(4)
         private set
 
+    /** 编辑器是否让长行自动折行。 */
+    var softWrap by mutableStateOf(false)
+        private set
+
     /**
      * 把上面的编辑器偏好收成一份度量。
      *
@@ -1003,7 +1007,7 @@ class MetroState(
      * 这里按状态重新构造，只有真正改过的字段不同，其余用默认值。
      */
     val editorMetrics: LumiEditorMetrics
-        get() = LumiEditorMetrics(tabSize = tabSize, indentSize = tabSize)
+        get() = LumiEditorMetrics(tabSize = tabSize, indentSize = tabSize, softWrap = softWrap)
 
     /** 深浅色主题模式。 */
     var themeMode by mutableStateOf(LumiThemeMode.System)
@@ -1044,6 +1048,11 @@ class MetroState(
         persistSettings()
     }
 
+    fun updateSoftWrap(value: Boolean) {
+        softWrap = value
+        persistSettings()
+    }
+
     fun updateThemeMode(value: LumiThemeMode) {
         themeMode = value
         persistSettings()
@@ -1075,6 +1084,7 @@ class MetroState(
                 "accentColor" -> LumiAccents.byName(raw)?.let { accentColor = it }
                 // 数字按字符串存：将来放宽取值范围不需要迁移旧记录。
                 "tabSize" -> raw.toIntOrNull()?.let { tabSize = it.coerceIn(2, 8) }
+                "softWrap" -> softWrap = value
             }
         }
     }
@@ -1090,6 +1100,7 @@ class MetroState(
                 "themeMode=${themeMode.name}",
                 "accentColor=${LumiAccents.nameOf(accentColor)}",
                 "tabSize=$tabSize",
+                "softWrap=$softWrap",
             ).joinToString("\n"),
         )
     }
@@ -1101,6 +1112,7 @@ class MetroState(
         confirmDelete = true
         compactSpacing = false
         tabSize = 4
+        softWrap = false
         projectSort = ProjectSort.Recent
         themeMode = LumiThemeMode.System
         accentColor = LumiAccents.Default

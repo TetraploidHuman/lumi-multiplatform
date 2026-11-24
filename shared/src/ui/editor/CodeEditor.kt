@@ -108,6 +108,13 @@ fun CodeEditor(
     findMatches: List<FindMatch> = emptyList(),
     /** 当前选中的那一处命中的下标；越界表示没有。 */
     currentMatch: Int = -1,
+    /**
+     * 是否让长行自动折行。
+     *
+     * 打开后文本域按可用宽度换行，不再横向滚动；行号槽与当前行高亮随之改为
+     * 按**布局行**定位（一个源码行可能占多条布局行）。
+     */
+    softWrap: Boolean = false,
     onCursorChange: (line: Int, column: Int) -> Unit = { _, _ -> },
 ) {
     val colors = LocalLumiColors.current
@@ -140,6 +147,54 @@ fun CodeEditor(
     }
     val caret = value.selection.end.coerceIn(0, value.text.length)
 
+    // 折叠：可折叠的块，以及哪些已折叠。
+    // 折叠只改「怎么显示」，不改文档本身，因此光标偏移仍然对原文有效。
+    val foldRegions = remember(value.text, rules) { findFoldRegions(value.text, rules) }
+    var foldedRegions by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    // 折叠后的可见源码行。行号槽、当前行高亮与折叠标记都按「显示行」定位，
+    // 因此它们必须共用这一份换算依据，否则折叠后行号与代码会错开。
+    val visibleLines = remember(value.text, foldRegions, foldedRegions) {
+        visibleSourceLines(lineCount, foldRegions, foldedRegions)
+    }
+
+    // 光标所在行（0 基源码行）换算到显示行：折叠之后两者不再是同一个数。
+    val caretDisplayLine = remember(caretLine, visibleLines) {
+        displayLineOf(caretLine - 1, visibleLines)
+    }
+
+    /**
+     * 每条可见源码行的（布局行号, 顶部像素）。
+     *
+     * - 不折行时布局行就是显示行，`getLineTop` 直接给答案；
+     * - 折行时一个源码行可能占多条布局行，必须先问布局「这个行的首偏移落在第几行」，
+     *   否则后续行号会挤到前一条折行上。
+     *
+     * 布局为空（首帧还没排版）时退回按行高推算。
+     */
+    val linePositions: List<Pair<Int, Float>> = remember(lineCount, layout, visibleLines, softWrap, lineHeightPx) {
+        val result = layout
+        visibleLines.mapIndexed { displayLine, sourceLine ->
+            when {
+                result == null -> displayLine to (displayLine * lineHeightPx)
+                !softWrap -> displayLine to result.getLineTop(
+                    displayLine.coerceIn(0, (result.lineCount - 1).coerceAtLeast(0)),
+                )
+                else -> {
+                    val start = sourceLineStart(value.text, sourceLine)
+                    val layoutLine = result.lineOfOffset(start, displayLine)
+                    layoutLine to result.getLineTop(layoutLine)
+                }
+            }
+        }
+    }
+
+    /** 显示行（[visibleLines] 的下标）的顶部像素；越界时夹到最后一条。 */
+    fun topOfDisplayLine(displayLine: Int): Float =
+        linePositions.getOrNull(displayLine)?.second
+            ?: linePositions.lastOrNull()?.second
+            ?: 0f
+
     val gutterDigits = lineCount.toString().length.coerceAtLeast(2)
     val gutterWidth: Dp = (dimens.gutterWidth + (gutterDigits - 2) * 8).dp
 
@@ -156,8 +211,8 @@ fun CodeEditor(
     var highlightHeight by remember { mutableFloatStateOf(lineHeightPx) }
     // 视口高度（像素）：0 表示还没量到，此时不做动画，避免首帧就开始滑。
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(layout, caretLine, lineHeightPx, viewportHeightPx) {
-        val target = lineTop(caretLine - 1)
+    LaunchedEffect(layout, caretDisplayLine, lineHeightPx, viewportHeightPx) {
+        val target = topOfDisplayLine(caretDisplayLine)
         highlightHeight = lineHeightPx
         val from = highlightTop.value
         if (viewportHeightPx <= 0f) {
@@ -195,16 +250,6 @@ fun CodeEditor(
     // 自动补全的候选与当前前缀。
     var completions by remember { mutableStateOf<List<String>>(emptyList()) }
     var completionPrefix by remember { mutableStateOf("") }
-
-    // 折叠：可折叠的块，以及哪些已折叠。
-    // 折叠只改「怎么显示」，不改文档本身，因此光标偏移仍然对原文有效。
-    val foldRegions = remember(value.text, rules) { findFoldRegions(value.text, rules) }
-    var foldedRegions by remember { mutableStateOf<Set<Int>>(emptySet()) }
-
-    // 行号要跟着折叠后的显示走，因此这里单独算一份可见行数。
-    val visibleLineCount = remember(value.text, foldRegions, foldedRegions) {
-        foldedText(value.text, foldRegions, foldedRegions).count { it == '\n' } + 1
-    }
 
     // 光标处成对的括号，供高亮绘制；两处都必须画出来才看得出配对关系。
     val bracketMatch = remember(value.text, caret, rules) {
@@ -378,18 +423,17 @@ fun CodeEditor(
                 val scrollY = verticalScrollState.value.toFloat()
                 val viewportHeight = size.height
                 val measurer = gutterMeasurer
-                // 折叠后的行数少于原文时，行号要按显示行数编号，
-                // 否则用户会看到跳号。
-                val shown = if (foldedRegions.isEmpty()) lineCount else visibleLineCount
-                for (index in 0 until shown) {
-                    val top = padTop + lineTop(index) - scrollY
+                // 按**显示行**遍历：折叠会合并行，折行会让一个源码行占多条布局行，
+                // 因此纵向位置一律取自 linePositions（它已经问过布局）。
+                visibleLines.forEachIndexed { displayLine, sourceLine ->
+                    val top = padTop + topOfDisplayLine(displayLine) - scrollY
                     // 只画落在视口里的行，长文件里省下大量无效绘制。
-                    if (top > viewportHeight || top + lineHeightPx < 0f) continue
+                    if (top > viewportHeight || top + lineHeightPx < 0f) return@forEachIndexed
                     val label = measurer.measure(
-                        AnnotatedString((index + 1).toString()),
+                        AnnotatedString((sourceLine + 1).toString()),
                         textStyle.copy(
                             // 当前行用强调色，其余用弱化的三级文字色。
-                            color = if (index + 1 == caretLine) colors.accent else colors.textTertiary,
+                            color = if (sourceLine + 1 == caretLine) colors.accent else colors.textTertiary,
                         ),
                     )
                     drawText(
@@ -400,9 +444,11 @@ fun CodeEditor(
 
                 // 折叠标记：可折叠块的起始行左侧画一个小三角，
                 // 折起朝右、展开朝下——与 IDE 的语汇一致。
+                // 起始行同样要换算成显示行，否则折叠之后三角会跑到别处。
                 val markerLeft = 3.dp.toPx()
                 foldRegions.forEachIndexed { index, region ->
-                    val top = padTop + lineTop(region.startLine) - scrollY
+                    val displayLine = displayLineOf(region.startLine, visibleLines)
+                    val top = padTop + topOfDisplayLine(displayLine) - scrollY
                     if (top > viewportHeight || top + lineHeightPx < 0f) return@forEachIndexed
                     val centerY = top + lineHeightPx / 2f
                     val half = FoldMarkerSize.toPx() / 2.6f
@@ -428,7 +474,8 @@ fun CodeEditor(
             // 透明点击层：按折叠块的起始行切成一条条命中区，
             // 这样点三角就能折／展，而不会误触行号。
             foldRegions.forEachIndexed { index, region ->
-                val topDp = with(density) { (CodePaddingTop.toPx() + lineTop(region.startLine) - verticalScrollState.value).toDp() }
+                val displayLine = displayLineOf(region.startLine, visibleLines)
+                val topDp = with(density) { (CodePaddingTop.toPx() + topOfDisplayLine(displayLine) - verticalScrollState.value).toDp() }
                 Box(
                     Modifier
                         .offset(y = topDp)
@@ -466,8 +513,9 @@ fun CodeEditor(
                 )
                 // 右边距参考线：IDEA 默认在 120 列处提示折行。
                 // 位置由「一个字符的宽度 × 列数」算出，因此与代码字形严格同步。
+                // 折行打开后「超出 120 列」不再发生，参考线也就没有意义。
                 val charWidth = charWidthPx
-                if (charWidth > 0f) {
+                if (charWidth > 0f && !softWrap) {
                     val x = CodePaddingStart.toPx() + charWidth * metrics.rightMargin -
                         horizontalScrollState.value
                     if (x >= 0f && x <= size.width) {
@@ -485,7 +533,12 @@ fun CodeEditor(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(verticalScrollState)
-                    .horizontalScroll(horizontalScrollState),
+                    // 折行时不能套横向滚动：横向滚动给的是无界宽度，
+                    // 文本永远排不满一行，折行因此永远触发不了。
+                    .then(
+                        if (softWrap) Modifier
+                        else Modifier.horizontalScroll(horizontalScrollState),
+                    ),
             ) {
                 BasicTextField(
                     value = value,
@@ -516,7 +569,8 @@ fun CodeEditor(
                         // 横向滚动容器给的是无界宽度，`fillMaxWidth()` 在这里会退化成
                         // 「内容固有宽度」：最长一行右边的空白因此不属于文本域，
                         // 点上去既不放光标也不聚焦。显式要求不小于视口宽度才对。
-                        .widthIn(min = viewportWidth)
+                        // 折行时容器宽度就是视口宽度，不能再要求「至少」多宽。
+                        .widthIn(min = if (softWrap) 0.dp else viewportWidth)
                         // 缩进、撤销、补全都在这一层拦截：文本域的默认行为
                         // 会把 Tab 当焦点切换键，回车也只插入裸换行。
                         .onPreviewKeyEvent { event -> handleKey(event) }
@@ -637,4 +691,31 @@ private fun List<LumiTokenSpan>.clippedTo(start: Int, length: Int): List<LumiTok
                 end = (it.end - start).coerceAtMost(length),
             )
         }
+}
+
+/**
+ * 源码行首偏移 → 它在文本布局里的行号。
+ *
+ * 这是「折行」能成立的关键：一个源码行可能被排成多条布局行，也可能因为折叠
+ * 与其他行合并到同一条。行号槽不能再用「源码行号」当布局行号，
+ * 必须问布局「这个偏移落在第几行」。
+ *
+ * [fallback] 在首帧（还没排版）时使用，此时折行与折叠都还没生效。
+ */
+fun TextLayoutResult.lineOfOffset(offset: Int, fallback: Int): Int {
+    val clamped = offset.coerceIn(0, layoutInput.text.length)
+    return runCatching { getLineForOffset(clamped) }.getOrDefault(fallback)
+}
+
+/** 第 [line]（0 基）个源码行的起始偏移。 */
+private fun sourceLineStart(text: String, line: Int): Int {
+    var at = 0
+    var remaining = line
+    while (remaining > 0) {
+        val next = text.indexOf('\n', at)
+        if (next < 0) return text.length
+        at = next + 1
+        remaining--
+    }
+    return at
 }

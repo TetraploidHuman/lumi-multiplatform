@@ -105,6 +105,12 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            MetroToggleRow(
+                label = "自动折行",
+                description = "长行折到下一行显示，而不是横向滚动",
+                checked = state.softWrap,
+                onCheckedChange = state::updateSoftWrap,
+            )
         }
 
         Spacer(Modifier.height(20.dp))

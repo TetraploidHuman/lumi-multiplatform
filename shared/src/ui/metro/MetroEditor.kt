@@ -478,6 +478,7 @@ private fun EditableSource(state: MetroState, file: MetroProjectFile) {
         // 查找栏没打开时两个参数都是「空」，变换因此与加高亮之前完全一致。
         findMatches = state.findMatches,
         currentMatch = state.findIndex,
+        softWrap = state.softWrap,
         onCursorChange = state::moveCursor,
     )
 }

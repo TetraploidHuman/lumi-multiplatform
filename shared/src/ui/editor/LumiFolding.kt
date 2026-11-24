@@ -102,6 +102,39 @@ fun foldedText(
 }
 
 /**
+ * 折叠后仍然可见的**源码行**下标（0 基），按自上而下的顺序。
+ *
+ * 行号槽、当前行高亮与折叠标记都需要在「源码行」与「显示行」之间换算：
+ * 折叠把 `startLine+1 .. endLine` 整段藏起来，显示行因此比源码行少。
+ * 这里给出唯一的换算依据——按下标取就是显示行，反过来 `indexOf` 就是显示行号。
+ */
+fun visibleSourceLines(
+    lineCount: Int,
+    regions: List<FoldRegion>,
+    folded: Set<Int>,
+): List<Int> {
+    if (folded.isEmpty() || regions.isEmpty()) return (0 until lineCount).toList()
+    val hidden = HashSet<Int>()
+    regions.forEachIndexed { index, region ->
+        if (index !in folded) return@forEachIndexed
+        for (line in region.startLine + 1..region.endLine) hidden += line
+    }
+    return (0 until lineCount).filter { it !in hidden }
+}
+
+/**
+ * 源码行 → 显示行（都是 0 基）。
+ *
+ * [visible] 是 [visibleSourceLines] 的结果。被折叠隐藏的行返回它前面最近的
+ * 可见行——光标不可能停在看不见的字符上，落到折叠块首行正是用户看到的效果。
+ */
+fun displayLineOf(sourceLine: Int, visible: List<Int>): Int {
+    if (visible.isEmpty()) return 0
+    val index = visible.indexOfLast { it <= sourceLine }
+    return if (index < 0) 0 else index
+}
+
+/**
  * 自动补全：从当前文件里收集候选符号。
  *
  * 只取「看起来像标识符」的单词：字母或下划线开头，长度 ≥ 2，

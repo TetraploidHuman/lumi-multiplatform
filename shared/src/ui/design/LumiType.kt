@@ -28,6 +28,13 @@ data class LumiEditorMetrics(
     val indentSize: Int = 4,
     val continuationIndent: Int = 8,
     val rightMargin: Int = 120,
+    /**
+     * 是否让长行自动折行。
+     *
+     * 折行打开后文本域不再横向滚动；行号槽与当前行高亮改为按**布局行**定位，
+     * 因为一个源码行可能被排成多条布局行。
+     */
+    val softWrap: Boolean = false,
 ) {
     /** 实际行高；IDEA 的「行距 1.2」是相对字号的比例。 */
     val lineHeight: Double get() = fontSize * lineHeightRatio
