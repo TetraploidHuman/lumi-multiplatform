@@ -475,6 +475,9 @@ private fun EditableSource(state: MetroState, file: MetroProjectFile) {
             state.updateSelection(updated.selection.min..updated.selection.max)
         },
         modifier = Modifier.fillMaxSize(),
+        // 查找栏没打开时两个参数都是「空」，变换因此与加高亮之前完全一致。
+        findMatches = state.findMatches,
+        currentMatch = state.findIndex,
         onCursorChange = state::moveCursor,
     )
 }

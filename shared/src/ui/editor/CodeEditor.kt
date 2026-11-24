@@ -104,6 +104,10 @@ fun CodeEditor(
     modifier: Modifier = Modifier,
     rules: LumiSyntaxRules = LumiKeywordsRules,
     metrics: LumiEditorMetrics = LocalLumiEditorMetrics.current,
+    /** 查找命中（原文坐标）；由查找栏提供，用于在文本里标出全部命中。 */
+    findMatches: List<FindMatch> = emptyList(),
+    /** 当前选中的那一处命中的下标；越界表示没有。 */
+    currentMatch: Int = -1,
     onCursorChange: (line: Int, column: Int) -> Unit = { _, _ -> },
 ) {
     val colors = LocalLumiColors.current
@@ -493,6 +497,8 @@ fun CodeEditor(
                         colors = colors,
                         foldRegions = foldRegions,
                         folded = foldedRegions,
+                        matches = findMatches,
+                        currentMatch = currentMatch,
                     ),
                     onTextLayout = { result: TextLayoutResult ->
                         layout = result

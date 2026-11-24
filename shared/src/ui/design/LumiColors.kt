@@ -90,6 +90,12 @@ data class LumiColors(
     val selection: Color,
     val caret: Color,
     val syntax: LumiSyntaxColors,
+    /** 查找命中的底色（非当前项）。 */
+    val findMatch: Color,
+    /** 当前选中的那一处命中的底色。 */
+    val findCurrent: Color,
+    /** 当前命中底色上的文字：压在高饱和底上必须自己算，不能沿用语法色。 */
+    val findCurrentText: Color,
     /** Metro 外壳那一套取值。 */
     val metro: LumiMetroColors,
 ) {
@@ -112,6 +118,10 @@ data class LumiColors(
             selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
             caret = accent,
             onAccent = onAccent,
+            findMatch = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
+            // 当前命中要在一堆同类色块里跳出来：不透明底 + 保证可读的对比文字。
+            findCurrent = accent,
+            findCurrentText = onAccent,
             // 强调色一换，外壳里所有由它派生的项必须一起走，
             // 否则会留下上一套主题的颜色。
             metro = metro.copy(
@@ -167,6 +177,9 @@ data class LumiColors(
                 currentLine = shade(isDark, Color(0x0FFFFFFF), Color(0x08000000)),
                 selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
                 caret = accent,
+                findMatch = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
+                findCurrent = accent,
+                findCurrentText = onAccent,
                 metro = metroColors(isDark, accent),
                 syntax = if (isDark) DarkSyntax else LightSyntax,
             )
