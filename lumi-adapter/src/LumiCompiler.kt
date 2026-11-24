@@ -11,6 +11,10 @@ package org.tetraploid.lumimultiplatform.lumi
  * - [check]：语法树 + 诊断（源码面板与问题列表）
  * - [compile]：字节码（字节码面板）
  * - [run]：执行输出（运行按钮）
+ *
+ * 多文件版本（[checkAll] / [compileAll] / [runAll]）与单文件版共用同一条管线；
+ * 单文件版就是「只有一个模块」的特例。项目可以有多个文件，
+ * 而 Lumi 的 `import 模块.*` 只有把它们一起交给编译器才成立。
  */
 interface LumiCompiler {
 
@@ -31,6 +35,15 @@ interface LumiCompiler {
      * 执行前会先跑一遍 [check]：有错误就不执行，直接把诊断作为失败原因。
      */
     fun run(source: LumiSource): LumiRunResult
+
+    /** 多文件检查：每个文件的语法树按文件名分节。 */
+    fun checkAll(sources: List<LumiSource>): LumiCheckResult
+
+    /** 多文件编译；跨模块的 `import` 在这一层才解析得开。 */
+    fun compileAll(sources: List<LumiSource>): LumiCompileResult
+
+    /** 多文件执行。入口是其中某个文件的 `main`，全程序只能有一个。 */
+    fun runAll(sources: List<LumiSource>): LumiRunResult
 }
 
 /** 一份待编译的源码。 */
@@ -44,15 +57,19 @@ data class LumiSource(
  *
  * 行列都从 1 开始（编译器的 [lumi.diag.SourceFile] 从 0 开始，适配层换算），
  * 这样 UI 可以直接显示给用户，不需要每处再 +1。
+ *
+ * [file] 是多文件检查时出错的文件名；单文件时为 null（编辑器已经知道是哪个文件）。
  */
 data class LumiIssue(
     val severity: LumiSeverity,
     val message: String,
     val line: Int,
     val column: Int,
+    val file: String? = null,
 ) {
-    /** 状态栏与问题列表里的展示形式。 */
-    val label: String get() = "$line:$column  $message"
+    /** 状态栏与问题列表里的展示形式。多文件时带上文件名，否则用户不知道去哪找。 */
+    val label: String
+        get() = (if (file == null) "" else "$file  ") + "$line:$column  $message"
 }
 
 enum class LumiSeverity { Error, Warning, Info }

@@ -861,21 +861,27 @@ class MetroState(
     var runOutput by mutableStateOf<List<String>>(emptyList())
         private set
 
-    /** 分析当前文件，填充语法树与诊断。 */
+    /** 分析当前项目，填充语法树与诊断。 */
     fun analyzeActiveFile() {
-        val file = activeFile ?: return
-        val source = LumiSource(file.name, file.source)
-        val result = LumiCompilerImpl.check(source)
+        if (activeFile == null) return
+        val sources = projectSources()
+        val result = LumiCompilerImpl.checkAll(sources)
         syntaxTree = result.syntaxTree
         issues = result.issues
         // 语法树有效时顺手把字节码也算出来：两者共用同一条管线，代价很小。
-        bytecode = if (result.hasErrors) null else LumiCompilerImpl.compile(source).bytecode
+        bytecode = if (result.hasErrors) null else LumiCompilerImpl.compileAll(sources).bytecode
     }
 
-    /** 编译并运行当前文件，把输出与诊断写进状态。 */
+    /**
+     * 编译并运行**整个项目**，把输出与诊断写进状态。
+     *
+     * 不能只跑当前文件：项目的另一份文件可能就是当前文件 `import` 的模块，
+     * 只交一份给编译器会得到「找不到模块」。整个项目一起编译才是语言里
+     * `import 模块.*` 成立的前提。
+     */
     fun runActiveFile() {
-        val file = activeFile ?: return
-        val result = LumiCompilerImpl.run(LumiSource(file.name, file.source))
+        if (activeFile == null) return
+        val result = LumiCompilerImpl.runAll(projectSources())
         issues = result.issues
         runOutput = result.output
         if (result.hasErrors) {
@@ -884,6 +890,10 @@ class MetroState(
             toast("运行完成（退出码 ${result.exitCode}）")
         }
     }
+
+    /** 当前项目的全部源文件；项目必须存在。 */
+    private fun projectSources(): List<LumiSource> =
+        projectFiles.map { LumiSource(it.name, it.source) }
 
     /**
      * 打开一个项目。

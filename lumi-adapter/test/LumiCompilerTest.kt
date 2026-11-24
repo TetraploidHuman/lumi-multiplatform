@@ -59,4 +59,79 @@ class LumiCompilerTest {
         assertTrue(result.hasErrors)
         assertTrue(result.output.isEmpty(), "编译失败时不应该有程序输出")
     }
+
+    @Test
+    fun `多文件时跨模块导入能解析`() {
+        val lib = LumiSource(
+            "greeting.lm",
+            """
+            module Greeting
+
+            val greet(name) = {
+                "hi " + name
+            }
+            """.trimIndent(),
+        )
+        val entry = LumiSource(
+            "main.lm",
+            """
+            module Main
+
+            import Greeting.*
+
+            val main = {
+                println(greet("lumi"))
+            }
+            """.trimIndent(),
+        )
+        val result = LumiCompilerImpl.runAll(listOf(entry, lib))
+        assertFalse(result.hasErrors, "多文件运行不该有诊断：${result.issues}")
+        assertEquals(listOf("hi lumi"), result.output)
+    }
+
+    @Test
+    fun `只给入口时跨模块导入会失败`() {
+        // 这条守住「必须整体编译」：只交入口文件时语言找不到被导入的模块。
+        val entry = LumiSource(
+            "main.lm",
+            """
+            module Main
+
+            import Greeting.*
+
+            val main = {
+                println(greet("lumi"))
+            }
+            """.trimIndent(),
+        )
+        val result = LumiCompilerImpl.run(entry)
+        assertTrue(result.hasErrors)
+        assertTrue(
+            result.issues.any { it.message.contains("找不到模块") },
+            "应当报找不到模块：${result.issues.map { it.message }}",
+        )
+    }
+
+    @Test
+    fun `诊断带上出错的文件名`() {
+        // 多文件项目里「第 3 行出错」不够，得知道是哪个文件。
+        // 用语法错误：它在解析阶段就一定带 span。
+        val good = LumiSource("ok.lm", "module Ok\n\nval helper = {\n    1\n}\n")
+        val bad = LumiSource("bad.lm", "module Bad\n\nval broken = )\n")
+        val result = LumiCompilerImpl.checkAll(listOf(bad, good))
+        val issue = result.issues.first { it.severity == LumiSeverity.Error }
+        assertEquals("bad.lm", issue.file)
+        assertTrue(issue.label.contains("bad.lm"), issue.label)
+    }
+
+    @Test
+    fun `语法树为多文件按顺序分节`() {
+        val a = LumiSource("a.lm", "module A\n\nval one = {\n    1\n}\n")
+        val b = LumiSource("b.lm", "module B\n\nval two = {\n    2\n}\n")
+        val result = LumiCompilerImpl.checkAll(listOf(a, b))
+        assertFalse(result.hasErrors, result.issues.toString())
+        val firstA = result.syntaxTree.indexOf("A")
+        val firstB = result.syntaxTree.indexOf("B")
+        assertTrue(firstA >= 0 && firstB > firstA, "语法树应按传入顺序分节：${result.syntaxTree}")
+    }
 }

@@ -115,7 +115,6 @@ class SampleSourceTest {
     @Test
     fun 多文件模板的入口引用的是库模块的名字() {
         // 这条只核对数据一致性：入口必须 import 那个库模块、并调用它导出的函数。
-        // 真正的跨模块编译在 MultiModuleTest 里。
         val files = MetroData.ProjectTemplate.MultiFile.files("Demo Project").toMap()
         val entry = files.getValue("main.lumi")
         assertTrue(entry.contains("import Greeting.*"), entry)
@@ -123,6 +122,29 @@ class SampleSourceTest {
         assertTrue(files.getValue("greeting.lumi").contains("module Greeting"), files.getValue("greeting.lumi"))
         // 项目名只影响入口的模块名，库模块名固定。
         assertFalse(entry.contains("module Greeting"), "入口不能与库模块同名：$entry")
+    }
+
+    @Test
+    fun 多文件模板整体能运行() {
+        // 关键点：两个文件必须一起交给编译器，`import Greeting.*` 才解析得开。
+        val sources = MetroData.ProjectTemplate.MultiFile.files("Demo Project")
+            .map { (name, text) -> LumiSource(name, text) }
+        val result = LumiCompilerImpl.runAll(sources)
+        assertFalse(result.hasErrors, "多文件模板不该有诊断：${result.issues}")
+        assertEquals(listOf("你好，Lumi"), result.output)
+    }
+
+    @Test
+    fun 只提交入口文件会报找不到模块() {
+        // 反证：这正是「只跑当前文件」时的症状，说明整体运行不是多余的。
+        val entry = MetroData.ProjectTemplate.MultiFile.files("Demo Project")
+            .first { it.first == "main.lumi" }
+        val result = LumiCompilerImpl.run(LumiSource(entry.first, entry.second))
+        assertTrue(result.hasErrors, "缺少库模块时应当报错：${result.output}")
+        assertTrue(
+            result.issues.any { it.message.contains("找不到模块") },
+            "应当明确指出找不到模块：${result.issues.map { it.message }}",
+        )
     }
 
     @Test
