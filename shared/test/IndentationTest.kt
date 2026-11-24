@@ -28,6 +28,19 @@ class IndentationTest {
     }
 
     @Test
+    fun 缩进宽度设置真的改变Tab步进() {
+        // 设置页把 tabSize 传给 LumiEditorMetrics；这里守住「传进去确实生效」。
+        val two = LumiEditorMetrics(tabSize = 2, indentSize = 2)
+        val eight = LumiEditorMetrics(tabSize = 8, indentSize = 8)
+
+        // 光标在第 3 列（0 基 3）时，推进量随制表宽度而变。
+        val atThree = TextFieldValue("abc", selection = TextRange(3))
+        assertEquals("abc ", atThree.insertTab(two).text)
+        assertEquals("abc ", atThree.insertTab(metrics).text)
+        assertEquals("abc     ", atThree.insertTab(eight).text)
+    }
+
+    @Test
     fun tabOnAStopIndentsAFullLevel() {
         val value = TextFieldValue("abcd", selection = TextRange(4))
         val result = value.insertTab(metrics)

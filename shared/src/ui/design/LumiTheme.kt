@@ -31,6 +31,8 @@ enum class LumiThemeMode(val label: String) {
 fun LumiTheme(
     themeMode: LumiThemeMode = LumiThemeMode.System,
     accent: LumiAccents.Bucket = LumiAccents.Default,
+    /** 编辑器偏好：缩进宽度与是否自动折行。 */
+    editor: LumiEditorMetrics = LumiEditorMetrics(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -45,9 +47,8 @@ fun LumiTheme(
     }
     // 代码字体随包分发，三端渲染一致；UI 字体仍用系统无衬线。
     val codeFamily = rememberLumiCodeFontFamily()
-    val editorMetrics = remember { LumiEditorMetrics() }
-    val typography = remember(codeFamily, editorMetrics) {
-        LumiTypography.default(code = codeFamily, metrics = editorMetrics)
+    val typography = remember(codeFamily, editor) {
+        LumiTypography.default(code = codeFamily, metrics = editor)
     }
     val dimens = remember { LumiDimens() }
 
@@ -81,7 +82,7 @@ fun LumiTheme(
         LocalLumiColors provides colors,
         LocalLumiTypography provides typography,
         LocalLumiDimens provides dimens,
-        LocalLumiEditorMetrics provides editorMetrics,
+        LocalLumiEditorMetrics provides editor,
         LocalTextSelectionColors provides selectionColors,
     ) {
         MaterialTheme(

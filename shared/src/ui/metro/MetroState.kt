@@ -21,6 +21,7 @@ import org.tetraploid.lumimultiplatform.lumi.LumiCompilerImpl
 import org.tetraploid.lumimultiplatform.lumi.LumiIssue
 import org.tetraploid.lumimultiplatform.lumi.LumiSource
 import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
+import org.tetraploid.lumimultiplatform.ui.design.LumiEditorMetrics
 import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
 import org.tetraploid.lumimultiplatform.ui.editor.FindMatch
 import org.tetraploid.lumimultiplatform.ui.editor.findMatches as editorFindMatches
@@ -965,6 +966,19 @@ class MetroState(
     var compactSpacing by mutableStateOf(false)
         private set
 
+    /** 编辑器缩进宽度（1 个 Tab 停靠 = 这么多空格）。 */
+    var tabSize by mutableStateOf(4)
+        private set
+
+    /**
+     * 把上面的编辑器偏好收成一份度量。
+     *
+     * [LumiTheme] 需要一个不可变的 [LumiEditorMetrics]，而状态本身是可变的；
+     * 这里按状态重新构造，只有真正改过的字段不同，其余用默认值。
+     */
+    val editorMetrics: LumiEditorMetrics
+        get() = LumiEditorMetrics(tabSize = tabSize, indentSize = tabSize)
+
     /** 深浅色主题模式。 */
     var themeMode by mutableStateOf(LumiThemeMode.System)
         private set
@@ -998,6 +1012,12 @@ class MetroState(
         persistSettings()
     }
 
+    fun updateTabSize(value: Int) {
+        // 只接受 2/4/8：其他值会让 120 列参考线与实际字宽对不上。
+        tabSize = value.coerceIn(2, 8)
+        persistSettings()
+    }
+
     fun updateThemeMode(value: LumiThemeMode) {
         themeMode = value
         persistSettings()
@@ -1027,6 +1047,8 @@ class MetroState(
                 "themeMode" -> themeMode = LumiThemeMode.entries
                     .firstOrNull { it.name == raw } ?: themeMode
                 "accentColor" -> LumiAccents.byName(raw)?.let { accentColor = it }
+                // 数字按字符串存：将来放宽取值范围不需要迁移旧记录。
+                "tabSize" -> raw.toIntOrNull()?.let { tabSize = it.coerceIn(2, 8) }
             }
         }
     }
@@ -1041,6 +1063,7 @@ class MetroState(
                 "compactSpacing=$compactSpacing",
                 "themeMode=${themeMode.name}",
                 "accentColor=${LumiAccents.nameOf(accentColor)}",
+                "tabSize=$tabSize",
             ).joinToString("\n"),
         )
     }
@@ -1051,6 +1074,7 @@ class MetroState(
         thumbnailsEnabled = true
         confirmDelete = true
         compactSpacing = false
+        tabSize = 4
         projectSort = ProjectSort.Recent
         themeMode = LumiThemeMode.System
         accentColor = LumiAccents.Default

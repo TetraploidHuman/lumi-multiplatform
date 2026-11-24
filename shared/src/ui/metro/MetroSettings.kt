@@ -86,6 +86,29 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(20.dp))
 
+        SettingsGroup("编辑器") {
+            // 缩进宽度用三选一，而不是数字输入：2/4/8 覆盖了几乎所有习惯，
+            // 而且一眼能看出当前是哪一档。
+            Text("缩进宽度", style = Metro.BodyText)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "按 Tab 与自动缩进使用的空格数",
+                style = Metro.TileLabel.copy(color = Metro.TextMuted),
+                maxLines = 1,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
+                listOf(2, 4, 8).forEach { size ->
+                    MetroSelectableRow(
+                        label = "$size 个空格",
+                        selected = state.tabSize == size,
+                        onClick = { state.updateTabSize(size) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
         SettingsGroup("操作") {
             MetroToggleRow(
                 label = "删除前确认",
