@@ -78,4 +78,59 @@ class SampleSourceTest {
         assertEquals(0, result.exitCode, result.output.toString())
         assertEquals(listOf("Hello from whatever.lumi"), result.output)
     }
+
+    @Test
+    fun 每个项目模板建出来的文件都能跑通() {
+        for (template in MetroData.ProjectTemplate.entries) {
+            val files = template.files("Demo Project")
+            // 空项目没有文件，其余至少有一个 main 入口。
+            assertEquals(
+                template != MetroData.ProjectTemplate.Empty,
+                files.isNotEmpty(),
+                template.label,
+            )
+
+            // 适配层只收单文件，因此这里逐份做语法与类型检查。
+            // 多文件模板的跨模块 import 由 lumi-compiler 的 MultiModuleTest 覆盖，
+            // 那条路径必须在编译器模块里跑（shared 看不到 lumi.*）。
+            for ((name, source) in files) {
+                val checked = LumiCompilerImpl.check(LumiSource(name, source))
+                assertFalse(
+                    checked.hasErrors,
+                    "${template.label}/$name 应当能通过检查：${checked.issues.joinToString { it.label }}",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun Hello模板建出来就能运行() {
+        val files = MetroData.ProjectTemplate.Hello.files("Demo Project")
+        val (name, source) = files.single()
+        val result = LumiCompilerImpl.run(LumiSource(name, source))
+        assertEquals(0, result.exitCode, result.output.toString())
+        assertEquals(listOf("Hello, Lumi"), result.output)
+    }
+
+    @Test
+    fun 多文件模板的入口引用的是库模块的名字() {
+        // 这条只核对数据一致性：入口必须 import 那个库模块、并调用它导出的函数。
+        // 真正的跨模块编译在 MultiModuleTest 里。
+        val files = MetroData.ProjectTemplate.MultiFile.files("Demo Project").toMap()
+        val entry = files.getValue("main.lumi")
+        assertTrue(entry.contains("import Greeting.*"), entry)
+        assertTrue(entry.contains("greet("), entry)
+        assertTrue(files.getValue("greeting.lumi").contains("module Greeting"), files.getValue("greeting.lumi"))
+        // 项目名只影响入口的模块名，库模块名固定。
+        assertFalse(entry.contains("module Greeting"), "入口不能与库模块同名：$entry")
+    }
+
+    @Test
+    fun 项目名会转成合法的模块名() {
+        assertEquals("DemoProject", MetroData.moduleNameOf("Demo Project"))
+        assertEquals("Lumisamples", MetroData.moduleNameOf("lumi-samples"))
+        // 全是非法字符时退回 Main，而不是产出空模块名。
+        assertEquals("Main", MetroData.moduleNameOf("!!!"))
+        assertEquals("Main", MetroData.moduleNameOf(""))
+    }
 }

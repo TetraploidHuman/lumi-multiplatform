@@ -106,6 +106,47 @@ class NewFileTest {
     }
 
     @Test
+    fun `新建项目默认不带文件`() {
+        val state = stateWithProject()
+        assertEquals(MetroData.ProjectTemplate.Empty, state.newProjectTemplate)
+        assertTrue(state.projectFiles.isEmpty())
+    }
+
+    @Test
+    fun `选择Hello模板后新建的项目自带可运行文件`() {
+        val state = MetroState(CoroutineScope(Dispatchers.Unconfined), InMemoryProjectStore())
+        state.openNewProjectDialog()
+        state.updateNewProjectName("demo")
+        state.updateNewProjectTemplate(MetroData.ProjectTemplate.Hello)
+        state.confirmNewProject()
+        state.enterProject(state.projectCards.last())
+
+        val file = assertNotNull(state.projectFiles.singleOrNull())
+        assertEquals("main.lumi", file.name)
+        val result = LumiCompilerImpl.run(LumiSource(file.name, file.source))
+        assertFalse(result.hasErrors, "模板应当能编译：${result.issues}")
+        assertEquals(listOf("Hello, Lumi"), result.output)
+    }
+
+    @Test
+    fun `选择多文件模板后新建的项目有两个文件`() {
+        val state = MetroState(CoroutineScope(Dispatchers.Unconfined), InMemoryProjectStore())
+        state.openNewProjectDialog()
+        state.updateNewProjectName("demo")
+        state.updateNewProjectTemplate(MetroData.ProjectTemplate.MultiFile)
+        state.confirmNewProject()
+        state.enterProject(state.projectCards.last())
+
+        assertEquals(
+            listOf("main.lumi", "greeting.lumi"),
+            state.projectFiles.map { it.name },
+            "多文件模板应当产出入口与库两个标签页",
+        )
+        // 入口排在第一个，进入项目就落在可运行的 main 上。
+        assertEquals("main.lumi", state.activeFile?.name)
+    }
+
+    @Test
     fun `没有项目时不能创建文件`() {
         // 空存储：没有可恢复的项目，但仍会给出一个 Hello Lumi 示例，
         // 因此这里断言的是「还没进入任何项目」，而不是「列表为空」。

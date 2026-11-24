@@ -193,6 +193,10 @@ class MetroState(
     var newProjectName by mutableStateOf("")
         private set
 
+    /** 新建项目时选中的模板。默认空项目：与「新建项目不带文件」的既有预期一致。 */
+    var newProjectTemplate by mutableStateOf(MetroData.ProjectTemplate.Empty)
+        private set
+
     /** 名字不能为空（去掉首尾空格后），也不能与已有项目重名。 */
     val canCreateProject: Boolean
         get() = newProjectName.trim().isNotEmpty() &&
@@ -200,6 +204,7 @@ class MetroState(
 
     fun openNewProjectDialog() {
         newProjectName = ""
+        newProjectTemplate = MetroData.ProjectTemplate.Empty
         newProjectOpen = true
     }
 
@@ -212,25 +217,36 @@ class MetroState(
         newProjectName = value
     }
 
+    fun updateNewProjectTemplate(value: MetroData.ProjectTemplate) {
+        newProjectTemplate = value
+    }
+
     /**
-     * 用对话框里填好的名字新建项目。
+     * 用对话框里填好的名字与模板新建项目。
      *
-     * 新项目是空的（没有文件），因此进入编辑器后显示空状态引导。
+     * 模板只提供初始文件，因此「空项目 / Hello Lumi / 多文件示例」共用这一条路径；
      * 名字非法时什么都不做（按钮此时也是禁用的）。
      */
     fun confirmNewProject() {
         if (!canCreateProject) return
         val name = newProjectName.trim()
+        val template = newProjectTemplate
         val index = projects.size
+        val files = template.files(name).map { (fileName, source) -> MetroProjectFile(fileName, source) }
         val project = MetroProject(
             name = name,
-            summary = "尚未添加说明。",
+            summary = when (template) {
+                MetroData.ProjectTemplate.Empty -> "尚未添加说明。"
+                MetroData.ProjectTemplate.Hello -> "一个最小可运行示例。"
+                MetroData.ProjectTemplate.MultiFile -> "多文件示例：一个库模块与一个入口模块。"
+            },
             languages = "Lumi",
             updatedAt = currentTimeMillis(),
             accent = MetroData.projectAccents[index % MetroData.projectAccents.size],
+            files = files,
         )
         projects += project
-        // 立刻落盘：新建的空项目也要能扛住一次重启。
+        // 立刻落盘：新建项目也要能扛住一次重启。
         persistProject(project)
         dismissNewProjectDialog()
         toast("已创建 $name")

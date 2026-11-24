@@ -157,6 +157,69 @@ object MetroData {
         Color(0xFF76B900),
     )
 
+    // ---------------------------------------------------------------- 项目模板
+
+    /**
+     * 新建项目时可选的模板。
+     *
+     * 模板只决定「建出来有哪些文件、内容是什么」；名字、配色与时间戳仍由
+     * [MetroState.confirmNewProject] 统一决定，因此新增模板不必改状态层。
+     *
+     * 每份内容都必须能被编译器直接跑通——`SampleSourceTest` 会把它们和内置示例
+     * 一起编译并执行，模板里写错语法会立刻变红。
+     */
+    enum class ProjectTemplate(val label: String, val description: String) {
+        Empty("空项目", "不预置文件，按需添加"),
+        Hello("Hello Lumi", "一个 main 入口，建好即可运行"),
+        MultiFile("多文件示例", "库 + 入口，演示 import 模块"),
+        ;
+
+        /** 这个模板建出来的文件（名字与初始内容），按标签页顺序排列。 */
+        fun files(projectName: String): List<Pair<String, String>> = when (this) {
+            Empty -> emptyList()
+            Hello -> listOf("main.lumi" to helloProgram(moduleNameOf(projectName)))
+            // 入口排在前面：进入项目时默认选中的是第一个文件，
+            // 用户应当落在可以直接运行的 main 上，而不是被导入的库。
+            MultiFile -> listOf(
+                "main.lumi" to multiFileEntry(moduleNameOf(projectName)),
+                "greeting.lumi" to greetingModule(),
+            )
+        }
+    }
+
+    /** 项目名 → 模块名：去掉不能出现在标识符里的字符，再让首字母大写。 */
+    fun moduleNameOf(projectName: String): String {
+        val cleaned = projectName.filter { it.isLetterOrDigit() || it == '_' }
+        return cleaned.ifEmpty { "Main" }.replaceFirstChar { it.uppercase() }
+    }
+
+    private fun helloProgram(module: String): String = """
+        module $module
+
+        val main = {
+            println("Hello, Lumi")
+        }
+    """.trimIndent()
+
+    /** 被导入的模块：没有 main，只有可复用的函数。 */
+    private fun greetingModule(): String = """
+        module Greeting
+
+        val greet(name) = {
+            "你好，${'$'}{name}"
+        }
+    """.trimIndent()
+
+    private fun multiFileEntry(module: String): String = """
+        module $module
+
+        import Greeting.*
+
+        val main = {
+            println(greet("Lumi"))
+        }
+    """.trimIndent()
+
 
     // ---------------------------------------------------------------- 侧栏
 

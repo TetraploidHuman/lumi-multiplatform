@@ -331,12 +331,23 @@ private fun NewProjectDialog(state: MetroState) {
             placeholder = "例如 lumi-samples",
             onSubmit = state::confirmNewProject,
         )
+        Spacer(Modifier.height(14.dp))
+        Text("模板", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Spacer(Modifier.height(6.dp))
+        // 三个模板各占一行：名字与一句说明并排，选中的一行用强调色底。
+        MetroData.ProjectTemplate.entries.forEach { template ->
+            MetroSelectableRow(
+                label = template.label,
+                selected = state.newProjectTemplate == template,
+                onClick = { state.updateNewProjectTemplate(template) },
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = if (state.newProjectName.isNotBlank() && !state.canCreateProject) {
                 "已经有同名项目。"
             } else {
-                "创建后可以在项目里添加文件。"
+                state.newProjectTemplate.description
             },
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )

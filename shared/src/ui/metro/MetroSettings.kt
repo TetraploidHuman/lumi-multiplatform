@@ -206,7 +206,7 @@ private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
  * 命中高度与开关一致，两种行摆在一起时节奏相同。
  */
 @Composable
-private fun MetroSelectableRow(
+internal fun MetroSelectableRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
