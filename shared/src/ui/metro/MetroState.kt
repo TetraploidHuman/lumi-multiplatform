@@ -27,9 +27,6 @@ import org.tetraploid.lumimultiplatform.ui.editor.findMatches as editorFindMatch
 import org.tetraploid.lumimultiplatform.ui.editor.nextMatch
 import org.tetraploid.lumimultiplatform.ui.editor.replaceAll
 
-/** 当前网格往哪个方向翻页，供动画判断滑动方向。 */
-enum class NavDirection { None, Forward, Back }
-
 /**
  * 文件浏览器界面的状态。
  *
@@ -70,8 +67,6 @@ class MetroState(
     fun openPage(next: MetroPage) {
         if (next == page) return
         history += next
-        selectedTile = null
-        direction = NavDirection.Forward
     }
 
     /** 返回上一个页面；已在栈底时说明原因。 */
@@ -81,45 +76,9 @@ class MetroState(
             return
         }
         history.removeAt(history.lastIndex)
-        selectedTile = null
-        direction = NavDirection.Back
     }
 
     // ---- 文件夹层级 ------------------------------------------------------
-
-    /**
-     * 一页里文件夹层级的访问轨迹。
-     *
-     * 轨迹是不可变的，跳转只是换一个新的轨迹，回溯与前进都是取下标。
-     */
-    private data class FolderTrail(val history: List<MetroLocation>, val index: Int) {
-        val location: MetroLocation get() = history[index]
-
-        /** 记下一次跳转，并丢弃前进方向上残留的历史。 */
-        fun push(next: MetroLocation): FolderTrail =
-            FolderTrail(history.take(index + 1) + next, index + 1)
-
-        /** 沿历史前后走 [delta] 步；越界时保持原样。 */
-        fun step(delta: Int): FolderTrail {
-            val target = index + delta
-            return if (target in history.indices) copy(index = target) else this
-        }
-
-        companion object {
-            /** 一页刚打开时的轨迹：只有它自己的根位置。 */
-            fun of(page: MetroPage) =
-                MetroData.navItemFor(page).location.let { FolderTrail(listOf(it), 0) }
-        }
-    }
-
-    /**
-     * 每个页面各自的浏览轨迹。
-     *
-     * 分开保存有一个关键作用：切页动画期间旧页仍在组合，若两页共用一个
-     * `location`，旧页会拿到新页的条目，网格因此误播一次重排动画——
-     * 那正是「切菜单时闪过一下文件夹动画」的来源。
-     */
-    private val trails = mutableStateMapOf<MetroPage, FolderTrail>()
 
     /**
      * 项目卡片列表。
@@ -937,86 +896,6 @@ class MetroState(
         return true
     }
 
-    /** 取某页的轨迹；尚未访问过的页面返回它的根位置。 */
-    private fun trailOf(target: MetroPage): FolderTrail =
-        trails[target] ?: FolderTrail.of(target)
-
-    /** 某页当前的浏览位置。 */
-    fun locationOf(target: MetroPage): MetroLocation = trailOf(target).location
-
-    /** 某页当前的面包屑。 */
-    fun crumbsOf(target: MetroPage): List<String> = locationOf(target).crumbs
-
-    /** 某页当前位置的条目，新创建的排在前面。 */
-    fun visibleTilesOf(target: MetroPage): List<MetroTile> =
-        locationOf(target).entries.sortedByNewest().filter(::isVisible)
-
-    /**
-     * 按「显示隐藏文件」过滤。
-     *
-     * 约定：名字以点开头的条目算隐藏项，与 Unix 的习惯一致。
-     * 关闭开关时把它们藏起来，打开时全部显示。
-     */
-    private fun isVisible(tile: MetroTile): Boolean =
-        showHiddenFiles || !tile.name.startsWith(".")
-
-    /** 当前页的位置、面包屑与条目，供命令栏与底部栏直接读取。 */
-    val location: MetroLocation get() = locationOf(page)
-    val crumbs: List<String> get() = crumbsOf(page)
-    val visibleTiles: List<MetroTile> get() = visibleTilesOf(page)
-
-    /** 驱动网格滑动动画。 */
-    var direction by mutableStateOf(NavDirection.None)
-        private set
-
-    /** 当前页的文件夹层级上是否还能退回上一层。 */
-    val canGoUpFolder: Boolean get() = location.crumbs.size > 1
-
-    /** 当前页的文件夹层级上是否还能后退／前进。 */
-    val canGoBackFolder: Boolean get() = trailOf(page).index > 0
-    val canGoForwardFolder: Boolean get() = trailOf(page).index < trailOf(page).history.lastIndex
-
-    /** 把新的轨迹写回当前页。 */
-    private fun commit(next: FolderTrail, nextDirection: NavDirection) {
-        trails[page] = next
-        selectedTile = null
-        direction = nextDirection
-    }
-
-    /** 进入文件夹；无法进入时说明原因。 */
-    fun openTile(tile: MetroTile) {
-        when {
-            !tile.isFolder -> toast("${tile.name} 是文件")
-            tile.children.isEmpty() -> toast("${tile.name} 是空的")
-            else -> commit(trailOf(page).push(location.enter(tile)), NavDirection.Forward)
-        }
-    }
-
-    /** 点击面包屑；最后一段就是当前文件夹，因此是空操作。 */
-    fun navigateToCrumb(index: Int) {
-        if (index >= location.crumbs.lastIndex) return
-        commit(trailOf(page).push(location.upTo(index)), NavDirection.Back)
-    }
-
-    /** 向上按钮：离开当前文件夹。 */
-    fun goUpFolder() {
-        if (!canGoUpFolder) {
-            toast("已经在最顶层")
-            return
-        }
-        commit(trailOf(page).push(location.up()), NavDirection.Back)
-    }
-
-    fun goBackFolder() = stepFolder(-1)
-
-    fun goForwardFolder() = stepFolder(+1)
-
-    private fun stepFolder(delta: Int) {
-        val trail = trailOf(page)
-        if (trail.step(delta) === trail) return
-        commit(trail.step(delta), if (delta < 0) NavDirection.Back else NavDirection.Forward)
-    }
-
     // ---- 项目页的排序与搜索 ----------------------------------------------
 
     /** 项目卡片的排序方式。 */
@@ -1217,10 +1096,6 @@ class MetroState(
         if (confirmDelete) pendingDelete = PendingDelete.File(name) else deleteFile(name)
     }
 
-    // ---- 选中 ------------------------------------------------------------
-
-    var selectedTile by mutableStateOf<String?>(null)
-
     // ---- 外壳 ------------------------------------------------------------
 
     /** 侧栏是否展开；收起时变成图标轨道。 */
@@ -1231,21 +1106,13 @@ class MetroState(
         navExpanded = !navExpanded
     }
 
-    var bottomAction by mutableStateOf(MetroData.selectedBottom)
-    var listView by mutableStateOf(false)
     var wallpaper by mutableStateOf(MetroWallpaper.default)
-
-    fun selectBottomAction(index: Int) {
-        bottomAction = index
-        toast(MetroData.bottomActions[index])
-    }
 
     fun cycleWallpaper() {
         wallpaper = wallpaper.next()
     }
 
     fun refresh() {
-        selectedTile = null
         toast("已刷新")
     }
 

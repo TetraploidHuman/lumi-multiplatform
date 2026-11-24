@@ -76,10 +76,6 @@ object Metro {
     val NavHover: Color
         @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.navHover
 
-    /** 网格中选中图块的底色。 */
-    val TileSelected: Color
-        @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.tileSelected
-
     /** 网格中图块的悬停底色。 */
     val TileHover: Color
         @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.tileHover
@@ -90,10 +86,6 @@ object Metro {
     /** 网格中文件类型图标／文件夹色块的底色。 */
     val TileGlyphBg: Color
         @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.glyphSurface
-
-    /** 文件夹图标颜色：深色底上取提亮后的强调色，保证对比度。 */
-    val FolderTint: Color
-        @Composable @ReadOnlyComposable get() = LocalLumiColors.current.metro.folderTint
 
     /**
      * 压在强调色上的文字与图标颜色。
@@ -181,20 +173,8 @@ object Metro {
     val CommandButtonGap = 6.dp
 
     val TileWidth = 106.dp
-    val TileHeight = 68.dp
     val TileGap = 36.dp
     val GridLeft = 24.dp
-
-    // ---- 图块单元格
-
-    val LabelGap = 8.dp
-    val LabelTail = 8.dp
-
-    /** 图块标题的一行高度。 */
-    val LabelLineHeight = 14.dp
-
-    /** 图块单元格的纵向节距：缩略图 + 间距 + 至多两行标题 + 尾部留白。 */
-    val CellHeight = TileHeight + LabelGap + LabelLineHeight * 2 + LabelTail
 
     // ---- 排版
     //
