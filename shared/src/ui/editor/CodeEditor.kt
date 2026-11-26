@@ -55,6 +55,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -152,47 +153,118 @@ fun CodeEditor(
     val foldRegions = remember(value.text, rules) { findFoldRegions(value.text, rules) }
     var foldedRegions by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
-    // 折叠后的可见源码行。行号槽、当前行高亮与折叠标记都按「显示行」定位，
-    // 因此它们必须共用这一份换算依据，否则折叠后行号与代码会错开。
-    val visibleLines = remember(value.text, foldRegions, foldedRegions) {
-        visibleSourceLines(lineCount, foldRegions, foldedRegions)
+    /**
+     * 送进文本域的那份「显示文本」以及它的偏移映射。
+     *
+     * 关键点：行号槽必须按**这一份**文本的行来定位。之前它自己按「源码行」推算，
+     * 而折叠把 `startLine+1..endLine` 压成一行、渲染又只压到 `endLine-1`，
+     * 两套算法差一行，折叠之后行号就整体上移并堆到最后一行上。
+     * 现在两边共用同一个 [LumiCodeTransformation]，换算结果必然一致。
+     */
+    val transformation = remember(rules, colors, foldRegions, foldedRegions, findMatches, currentMatch) {
+        LumiCodeTransformation(
+            rules = rules,
+            colors = colors,
+            foldRegions = foldRegions,
+            folded = foldedRegions,
+            matches = findMatches,
+            currentMatch = currentMatch,
+        )
     }
 
-    // 光标所在行（0 基源码行）换算到显示行：折叠之后两者不再是同一个数。
-    val caretDisplayLine = remember(caretLine, visibleLines) {
-        displayLineOf(caretLine - 1, visibleLines)
+    /** 折叠后的显示文本；行号槽与折叠标记都按它的行定位。 */
+    val displayText = remember(value.text, transformation) {
+        transformation.filter(AnnotatedString(value.text)).text.text
+    }
+
+    /** 显示文本每一行的起始偏移。 */
+    val displayLineStarts = remember(displayText) {
+        buildList {
+            add(0)
+            displayText.forEachIndexed { i, c -> if (c == '\n') add(i + 1) }
+        }
+    }
+
+    /** 显示行数。 */
+    val displayLineCount = displayLineStarts.size
+
+    /** 显示文本的偏移映射；[transformation] 已经产出一份，避免各处重复计算。 */
+    val displayMapping: OffsetMapping = remember(transformation, value.text) {
+        transformation.filter(AnnotatedString(value.text)).offsetMapping
     }
 
     /**
-     * 每条可见源码行的（布局行号, 顶部像素）。
+     * 每个显示行对应的源码行号（0 基），用于行号槽的标签。
      *
-     * - 不折行时布局行就是显示行，`getLineTop` 直接给答案；
-     * - 折行时一个源码行可能占多条布局行，必须先问布局「这个行的首偏移落在第几行」，
-     *   否则后续行号会挤到前一条折行上。
-     *
-     * 布局为空（首帧还没排版）时退回按行高推算。
+     * 由 [displayMapping] 反查：显示行首 → 原文偏移 → 原文行号。
+     * 折叠块的那一行会映射回块的起始行，正是用户期望看到的编号。
      */
-    val linePositions: List<Pair<Int, Float>> = remember(lineCount, layout, visibleLines, softWrap, lineHeightPx) {
-        val result = layout
-        visibleLines.mapIndexed { displayLine, sourceLine ->
-            when {
-                result == null -> displayLine to (displayLine * lineHeightPx)
-                !softWrap -> displayLine to result.getLineTop(
-                    displayLine.coerceIn(0, (result.lineCount - 1).coerceAtLeast(0)),
-                )
-                else -> {
-                    val start = sourceLineStart(value.text, sourceLine)
-                    val layoutLine = result.lineOfOffset(start, displayLine)
-                    layoutLine to result.getLineTop(layoutLine)
-                }
+    val displayLineSources = remember(displayLineStarts, displayMapping, value.text) {
+        val sourceStarts = buildList {
+            add(0)
+            value.text.forEachIndexed { i, c -> if (c == '\n') add(i + 1) }
+        }
+        displayLineStarts.map { start ->
+            val original = displayMapping.transformedToOriginal(start).coerceIn(0, value.text.length)
+            sourceStarts.indexOfLast { it <= original }.coerceAtLeast(0)
+        }
+    }
+
+    // 光标所在行（0 基源码行）换算到显示行：折叠之后两者不再是同一个数。
+    val caretDisplayLine = remember(caretLine, displayMapping, displayLineStarts) {
+        val caretOffset = value.selection.end.coerceIn(0, value.text.length)
+        val displayOffset = displayMapping.originalToTransformed(caretOffset)
+        displayLineStarts.indexOfLast { it <= displayOffset }.coerceAtLeast(0)
+    }
+
+    /**
+     * 与 [displayText] 对应的布局结果。
+     *
+     * 折叠切换的**那一帧**里，`displayText` 已经变了，但文本域还没重新排版，
+     * `layout` 仍是旧文本的。拿旧布局算行位置会让行号先跳到旧位置、下一帧再跳回来，
+     * 看起来就是「折叠时数字抖一下」。这里显式校验两者是否一致，
+     * 不一致就当作「还没有布局」，退回按行高推算——那一帧的位置因此本来就是对的。
+     */
+    val currentLayout: TextLayoutResult? = layout?.takeIf {
+        it.layoutInput.text.text == displayText
+    }
+
+    /**
+     * 每个显示行的顶部像素。
+     *
+     * 不折行时**只用「行号 × 实测行高」**：等宽字体每行等高，这个值与布局的
+     * `getLineTop(n)` 在数值上完全相等，但它的好处是与布局是否刷新无关——
+     * 折叠切换的那一帧里 `displayText` 已变而布局还是旧的，若此时混用布局值，
+     * 行号会先按旧布局落位、下一帧再挪回来，看起来就是「数字轻轻抖一下」。
+     *
+     * 折行时一个显示行会展开成多条布局行，只能问布局；此时用 [currentLayout]，
+     * 它已校验过与当前文本一致，不一致就退回推算值（只影响过渡的那一帧）。
+     */
+    val linePositions: List<Float> = remember(displayLineStarts, currentLayout, softWrap, lineHeightPx) {
+        val result = currentLayout
+        displayLineStarts.mapIndexed { displayLine, start ->
+            if (!softWrap || result == null) {
+                displayLine * lineHeightPx
+            } else {
+                val layoutLine = result.lineOfOffset(start, displayLine)
+                result.getLineTop(layoutLine)
             }
         }
     }
 
-    /** 显示行（[visibleLines] 的下标）的顶部像素；越界时夹到最后一条。 */
+    /** 每个可折叠块起始行的显示行位置；折叠三角与它的点击层都用这一份。 */
+    val foldDisplayLines = remember(foldRegions, displayMapping, displayLineStarts) {
+        foldRegions.map { region ->
+            val start = sourceLineStart(value.text, region.startLine)
+            val display = displayMapping.originalToTransformed(start)
+            displayLineStarts.indexOfLast { it <= display }.coerceAtLeast(0)
+        }
+    }
+
+    /** 显示行的顶部像素；越界时夹到最后一条。 */
     fun topOfDisplayLine(displayLine: Int): Float =
-        linePositions.getOrNull(displayLine)?.second
-            ?: linePositions.lastOrNull()?.second
+        linePositions.getOrNull(displayLine)
+            ?: linePositions.lastOrNull()
             ?: 0f
 
     val gutterDigits = lineCount.toString().length.coerceAtLeast(2)
@@ -211,7 +283,7 @@ fun CodeEditor(
     var highlightHeight by remember { mutableFloatStateOf(lineHeightPx) }
     // 视口高度（像素）：0 表示还没量到，此时不做动画，避免首帧就开始滑。
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(layout, caretDisplayLine, lineHeightPx, viewportHeightPx) {
+    LaunchedEffect(currentLayout, caretDisplayLine, lineHeightPx, viewportHeightPx) {
         val target = topOfDisplayLine(caretDisplayLine)
         highlightHeight = lineHeightPx
         val from = highlightTop.value
@@ -423,9 +495,8 @@ fun CodeEditor(
                 val scrollY = verticalScrollState.value.toFloat()
                 val viewportHeight = size.height
                 val measurer = gutterMeasurer
-                // 按**显示行**遍历：折叠会合并行，折行会让一个源码行占多条布局行，
-                // 因此纵向位置一律取自 linePositions（它已经问过布局）。
-                visibleLines.forEachIndexed { displayLine, sourceLine ->
+                // 按**显示行**遍历：行数由折叠后的文本决定，标签取对应的源码行号。
+                displayLineSources.forEachIndexed { displayLine, sourceLine ->
                     val top = padTop + topOfDisplayLine(displayLine) - scrollY
                     // 只画落在视口里的行，长文件里省下大量无效绘制。
                     if (top > viewportHeight || top + lineHeightPx < 0f) return@forEachIndexed
@@ -433,7 +504,7 @@ fun CodeEditor(
                         AnnotatedString((sourceLine + 1).toString()),
                         textStyle.copy(
                             // 当前行用强调色，其余用弱化的三级文字色。
-                            color = if (sourceLine + 1 == caretLine) colors.accent else colors.textTertiary,
+                            color = if (displayLine == caretDisplayLine) colors.accent else colors.textTertiary,
                         ),
                     )
                     drawText(
@@ -447,7 +518,7 @@ fun CodeEditor(
                 // 起始行同样要换算成显示行，否则折叠之后三角会跑到别处。
                 val markerLeft = 3.dp.toPx()
                 foldRegions.forEachIndexed { index, region ->
-                    val displayLine = displayLineOf(region.startLine, visibleLines)
+                    val displayLine = foldDisplayLines.getOrElse(index) { 0 }
                     val top = padTop + topOfDisplayLine(displayLine) - scrollY
                     if (top > viewportHeight || top + lineHeightPx < 0f) return@forEachIndexed
                     val centerY = top + lineHeightPx / 2f
@@ -474,7 +545,7 @@ fun CodeEditor(
             // 透明点击层：按折叠块的起始行切成一条条命中区，
             // 这样点三角就能折／展，而不会误触行号。
             foldRegions.forEachIndexed { index, region ->
-                val displayLine = displayLineOf(region.startLine, visibleLines)
+                val displayLine = foldDisplayLines.getOrElse(index) { 0 }
                 val topDp = with(density) { (CodePaddingTop.toPx() + topOfDisplayLine(displayLine) - verticalScrollState.value).toDp() }
                 Box(
                     Modifier
@@ -561,8 +632,13 @@ fun CodeEditor(
                             result.lineCount == 1 -> result.getLineBottom(0) - result.getLineTop(0)
                             else -> 0f
                         }
-                        if (measured > 1f && abs(measured - lineHeightPx) > 0.01f) {
-                            lineHeightPx = measured
+                        // 亚像素差异必须忽略。折叠会改变行数，布局每次重排给出的行高
+                        // 会有浮点级的细微不同；一旦写回 lineHeightPx，所有行号的位置都会
+                        // 跟着变一点点，看起来就是「折叠时数字轻轻抖一下」。
+                        // 这里只在差异超过半个像素时才更新，并把结果量化到 1/4 像素，
+                        // 让同一字体下的取值稳定在同一个数上。
+                        if (measured > 1f && abs(measured - lineHeightPx) > 0.5f) {
+                            lineHeightPx = kotlin.math.round(measured * 4f) / 4f
                         }
                     },
                     modifier = Modifier
