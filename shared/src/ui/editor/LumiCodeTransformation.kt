@@ -9,6 +9,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import org.tetraploid.lumimultiplatform.ui.design.LumiColors
 
 /**
+ * 折叠占位符。
+ *
+ * 用三个点而不是单个 `…`：它与代码共用等宽字体，宽度稳定，
+ * 也不会在某些中文字体下被渲染成全角，导致折叠行的列宽忽宽忽窄。
+ */
+internal const val ELLIPSIS = "..."
+
+/**
  * 把「语法高亮」「代码折叠」与「查找命中」合成一次变换。
  *
  * 为什么折叠必须走 [VisualTransformation] 而不是直接换掉文本：
@@ -42,12 +50,16 @@ class LumiCodeTransformation(
         val spans = rules.tokenize(collapsed)
 
         // 折叠会改变偏移，因此命中的区间必须先翻译到显示坐标再加底色。
-        // 没有折叠时 OffsetMapping 是 Identity，两种情况共用一条路径。
+        // 落在折叠区间内部的命中要**整体丢掉**：那些字符已经看不见了，
+        // 硬涂上去只会把占位符 `...` 的一部分染成高亮，看起来像是占位符出了错。
         val mapping = mapping(original, hiddenRanges)
-        val displayMatches = matches.map { match ->
+        val displayMatches = matches.mapNotNull { match ->
+            if (hiddenRanges.any { match.start >= it.first && match.start <= it.last }) {
+                return@mapNotNull null
+            }
             val start = mapping.originalToTransformed(match.start)
             val end = mapping.originalToTransformed(match.end)
-            start until end
+            if (end > start) start until end else null
         }
 
         val highlighted = buildAnnotatedString {
@@ -100,24 +112,29 @@ class LumiCodeTransformation(
             add(0)
             text.forEachIndexed { i, c -> if (c == '\n') add(i + 1) }
         }
-        val lineEndOf = { line: Int ->
-            when {
-                line + 1 < lineStarts.size -> lineStarts[line + 1] - 1
-                else -> text.length
-            }
+        val lineStartOf = { line: Int -> lineStarts.getOrNull(line) ?: text.length }
+        // 起始行去掉尾部空白之后的终点：折叠后这一段会被 `...` 取代，
+        // 因此 `{` 与 `...` 之间不该留下缩进空格。
+        val contentEndOf = { line: Int ->
+            val from = lineStartOf(line)
+            val to = if (line + 1 < lineStarts.size) lineStarts[line + 1] - 1 else text.length
+            var at = to
+            while (at > from && text[at - 1] == ' ') at--
+            at
         }
 
         return foldRegions.mapIndexedNotNull { index, region ->
             if (index !in folded) return@mapIndexedNotNull null
-            // 从折叠块起始行的行尾换行开始，删到结束行的行首 —— 但结束行的 `}` 要留下，
-            // 因此实际保留结束行，只隐藏中间那些行。
-            val from = lineEndOf(region.startLine) + 1
-            val to = lineStarts.getOrNull(region.endLine) ?: return@mapIndexedNotNull null
+            // 从起始行的正文末尾一路藏到结束行的行首（不含）：这样折叠结果落在
+            // **同一个显示行**上，形如 `val main = {...}`，而不是把 `...` 挤到下一行。
+            // 结束行的 `}` 与它前面的缩进由插进去的 `...` 直接顶替。
+            val from = contentEndOf(region.startLine)
+            val to = lineStartOf(region.endLine)
             if (to > from) from until to else null
         }.sortedBy { it.first }
     }
 
-    /** 按 [hiddenRanges] 拼出折叠后的文本，折叠处插一个 `…` 标记。 */
+    /** 按 [hiddenRanges] 拼出折叠后的文本，折叠处插一个 `...` 标记。 */
     private fun buildCollapsed(text: String, hiddenRanges: List<IntRange>): String {
         if (hiddenRanges.isEmpty()) return text
         val builder = StringBuilder(text.length)
@@ -126,8 +143,9 @@ class LumiCodeTransformation(
             val start = range.first.coerceIn(cursor, text.length)
             val end = range.last.plus(1).coerceIn(start, text.length)
             builder.append(text, cursor, start)
-            // 一个省略号，让用户知道这里藏了内容。
-            builder.append("…")
+            // 三个点表示这里有内容被收起来了。用 ASCII 而不是 `…`：
+            // 它与代码同一套等宽字体，宽度稳定，也不会在中文字体下被渲染成全角。
+            builder.append(ELLIPSIS)
             cursor = end
         }
         builder.append(text, cursor, text.length)
@@ -144,10 +162,10 @@ class LumiCodeTransformation(
     private fun mapping(original: String, hiddenRanges: List<IntRange>): OffsetMapping {
         if (hiddenRanges.isEmpty()) return OffsetMapping.Identity
 
-        // 依次累计「每段折叠省掉了多少字符」，再减去省略号本身占的 1 个。
+        // 依次累计「每段折叠省掉了多少字符」，再减去占位符本身占的长度。
         val shifts = hiddenRanges.map { range ->
             val length = range.last.plus(1) - range.first
-            range.first to (length - 1)
+            range.first to (length - ELLIPSIS.length)
         }
 
         return object : OffsetMapping {
@@ -156,10 +174,10 @@ class LumiCodeTransformation(
                 var removed = 0
                 shifts.forEach { (start, delta) ->
                     val end = start + delta
-                    // 偏移落在折叠区间内部时，吸附到省略号处。
+                    // 偏移落在折叠区间内部时，吸附到占位符处。
                     removed += when {
                         clamped >= end -> delta
-                        clamped > start -> clamped - start - 1
+                        clamped > start -> clamped - start - ELLIPSIS.length
                         else -> 0
                     }
                 }

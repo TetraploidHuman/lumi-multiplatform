@@ -69,10 +69,13 @@ fun findFoldRegions(text: String, rules: LumiSyntaxRules): List<FoldRegion> {
 }
 
 /**
- * 折叠后的可见文本：把每个折叠区间压成 `{ … }` 一行。
+ * 折叠后的可见文本：把每个折叠区间压成一行，形如 `val main = {...}`。
  *
- * 保留起始行并接上闭括号，是因为完全藏掉闭括号会让块看起来不闭合；
- * 折叠只是渲染层的隐藏，原文不动，光标位置因此仍然有效。
+ * 保留结束行的 `}`，是因为完全藏掉闭括号会让块看起来不闭合；折叠只是渲染层的隐藏，
+ * 原文不动，光标位置因此仍然有效。
+ *
+ * 与 [LumiCodeTransformation] 里送进文本域的那一份**必须产出相同的形状**：
+ * 那份决定屏幕上真正看到什么，这份供测试与其它需要纯文本预览的地方使用。
  */
 fun foldedText(
     text: String,
@@ -82,7 +85,7 @@ fun foldedText(
     if (folded.isEmpty() || regions.isEmpty()) return text
     val lines = text.split('\n')
 
-    // 行号 → 折行后的替代内容；以及需要隐藏的行。
+    // 行号 → 折叠后的替代内容；以及需要隐藏的行。
     val merged = mutableMapOf<Int, String>()
     val hidden = mutableSetOf<Int>()
 
@@ -91,8 +94,9 @@ fun foldedText(
         if (region.startLine in hidden) return@forEachIndexed
         if (region.endLine !in lines.indices) return@forEachIndexed
 
+        // 起始行去尾空白 + 占位符 + 结束行的闭括号：整块因此压成同一显示行。
         merged[region.startLine] =
-            lines[region.startLine].trimEnd() + " … " + lines[region.endLine].trim()
+            lines[region.startLine].trimEnd() + ELLIPSIS + lines[region.endLine].trim()
         for (line in region.startLine + 1..region.endLine) hidden += line
     }
 

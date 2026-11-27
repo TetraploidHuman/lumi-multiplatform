@@ -50,23 +50,22 @@ class FoldLineMappingTest {
 
     @Test
     fun 折叠后结束行并进折叠行而不是另起一行() {
-        // 这正是当初算错的地方：一个函数把整个块（含 endLine）都算成隐藏，
-        // 渲染却只压到 endLine-1，于是两边差一行，行号整体错位。
+        // 折叠块必须压成**同一个显示行**，形如 `val b = {...}`。
         val shown = display(setOf(0))
-        val lines = linesOf(shown)
-        val merged = lines.firstOrNull { it.contains("…") }
+        val lines = linesOf(shown).filter { it.isNotEmpty() }
+        val merged = lines.firstOrNull { it.contains("...") }
 
-        assertTrue(merged != null, "折叠后应出现省略号：\n$shown")
-        assertTrue(merged.contains("}"), "折叠行应带上块的闭括号：$merged")
-        assertEquals(1, lines.count { it.contains("…") }, "只应有一行是折叠行：\n$shown")
+        assertTrue(merged != null, "折叠后应出现占位符：\n$shown")
+        assertTrue(merged.contains("{") && merged.contains("}"), "折叠行应是完整的一对花括号：$merged")
+        assertEquals(1, lines.count { it.contains("...") }, "只应有一行是折叠行：\n$shown")
     }
 
     @Test
     fun 折叠后的行数等于源码行数减掉被藏的行() {
         val region = regions().single()
         val shown = display(setOf(0))
-        // 被藏起来的是 startLine+1 .. endLine-1（endLine 并进折叠行）。
-        val hidden = region.endLine - region.startLine - 1
+        // 折叠把 startLine+1 .. endLine 整段收进起始行。
+        val hidden = region.endLine - region.startLine
         assertEquals(
             linesOf(text).size - hidden,
             linesOf(shown).size,
@@ -95,12 +94,10 @@ class FoldLineMappingTest {
             folded = setOf(0, 1),
         ).filter(AnnotatedString(two)).text.text
 
-        // 每个块压成「起始行」+「…闭括号」两行，因此结果正好 4 行。
+        // 每个块压成一行 `val x = {...}`，因此正好两行。
         val lines = linesOf(shown).filter { it.isNotEmpty() }
-        assertEquals(4, lines.size, "两个块折叠后应剩 4 行：\n$shown")
-        assertTrue(lines[0].contains("val a"), "第 1 行应是块 a 的起始行：${lines[0]}")
-        assertTrue(lines[1].contains("…"), "第 2 行应是块 a 的折叠标记：${lines[1]}")
-        assertTrue(lines[2].contains("val b"), "第 3 行应是块 b 的起始行：${lines[2]}")
-        assertTrue(lines[3].contains("…"), "第 4 行应是块 b 的折叠标记：${lines[3]}")
+        assertEquals(2, lines.size, "两个块折叠后应剩 2 行：\n$shown")
+        assertTrue(lines[0].contains("val a") && lines[0].contains("..."), "第 1 行应是块 a 的折叠行：${lines[0]}")
+        assertTrue(lines[1].contains("val b") && lines[1].contains("..."), "第 2 行应是块 b 的折叠行：${lines[1]}")
     }
 }

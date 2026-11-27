@@ -104,10 +104,22 @@ class FindHighlightTest {
         val display = transformed.text.text
         val out = highlightedRanges(transformed)
 
-        // 折叠掉的 `a` 不该出现在显示文本里，落在外面的命中必须仍然盖住 `a`。
-        assertTrue(display.contains("…"), "折叠后应出现省略号：$display")
-        out["match"].orEmpty().forEach { slice -> assertEquals("a", slice) }
-        assertTrue(out["match"].orEmpty().isNotEmpty(), "折叠后至少应保留折叠块外的命中")
+        assertTrue(display.contains("..."), "折叠后应出现占位符：$display")
+        // 折叠块内部的命中已随内容一起被藏起来，只剩块外的那些；
+        // 它们必须仍然精确盖住 `a`，而不是被偏移映射带歪。
+        val matches = out["match"].orEmpty()
+        assertTrue(matches.isNotEmpty(), "折叠后至少应保留折叠块外的命中")
+        matches.forEach { slice -> assertEquals("a", slice, "命中底色应盖住字符 `a`") }
+
+        // 关键：折叠块内部原本有两处 `a`，它们必须不再出现——
+        // 要么被丢弃，要么被压进占位符里，总之不能把 `...` 的一部分染成高亮。
+        assertTrue(out["current"] == null, "没有指定当前命中时不该有 current：${out["current"]}")
+        val ellipsisAt = display.indexOf("...")
+        val covered = transformed.text.spanStyles.filter {
+            it.item.background == colors.findMatch &&
+                it.start < ellipsisAt + 3 && it.end > ellipsisAt
+        }
+        assertTrue(covered.isEmpty(), "占位符不该被命中底色覆盖：$display")
     }
 
     @Test

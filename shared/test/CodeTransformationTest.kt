@@ -33,9 +33,9 @@ class CodeTransformationTest {
         val regions = findFoldRegions(sample, rules)
         val transformation = LumiCodeTransformation(rules, colors, regions, setOf(0))
         val result = transformation.filter(AnnotatedString(sample))
-        // The two println lines disappear, replaced by a single ellipsis.
+        // 被折叠的两行消失，压成同一显示行里的占位符。
         assertTrue("println" !in result.text.text)
-        assertTrue("…" in result.text.text)
+        assertTrue("..." in result.text.text, "折叠处应出现占位符：${result.text.text}")
     }
 
     @Test

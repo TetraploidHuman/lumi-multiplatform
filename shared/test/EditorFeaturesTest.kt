@@ -220,8 +220,8 @@ class FoldingTest {
     fun foldedTextHidesInnerLines() {
         val text = "val main = {\n    println(1)\n    println(2)\n}"
         val regions = findFoldRegions(text, rules)
-        // The folded block collapses to a single line ending with the closing brace.
-        assertEquals("val main = { … }", foldedText(text, regions, setOf(0)))
+        // 折叠块压成同一显示行，形如 `val main = {...}`，不再是 `{` 换行接 `…}`。
+        assertEquals("val main = {...}", foldedText(text, regions, setOf(0)))
     }
 
     @Test
