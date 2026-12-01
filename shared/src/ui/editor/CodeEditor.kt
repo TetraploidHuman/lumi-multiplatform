@@ -2,12 +2,15 @@ package org.tetraploid.lumimultiplatform.ui.editor
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
@@ -80,6 +84,15 @@ private val CodePaddingTop = 10.dp
 
 /** 折叠标记的点击区域边长。 */
 private val FoldMarkerSize = 14.dp
+
+/**
+ * 光标宽度。
+ *
+ * 系统光标只有字形那么宽（等宽字体下约 1.5px），在深色代码底上很难一眼找到。
+ * 这里自己画一根 3dp 的竖条：明显比字形宽，又不会粗到遮住相邻字符。
+ * 视觉上接近 VS Code 的「line-thick」，比默认的 line 更容易找到。
+ */
+private val CaretWidth = 6.dp
 
 /**
  * 可编辑的代码区：左侧行号槽 + 右侧真正的文本输入。
@@ -273,6 +286,42 @@ fun CodeEditor(
     val verticalScrollState = rememberScrollState()
     val horizontalScrollState = rememberScrollState()
 
+    // 文本域的交互源：既供点击层使用，也用来跟踪「编辑器是否有焦点」——
+    // 失焦时光标画淡一点，可见但不抢眼睛（见 [drawCaret]）。
+    val codeInteraction = remember { MutableInteractionSource() }
+    val isFocused by codeInteraction.collectIsFocusedAsState()
+
+    /**
+     * 光标闪烁。
+     *
+     * 系统光标被隐藏后（它太细，见 [CaretWidth]），闪烁得自己来：
+     * 一秒钟一个循环、各占一半，与平台默认节奏一致。
+     * 只在有焦点时闪；失焦时保持常亮（但画得淡）。
+     */
+    val caretBlink = remember { Animatable(1f) }
+    LaunchedEffect(isFocused) {
+        if (!isFocused) {
+            caretBlink.snapTo(1f)
+            return@LaunchedEffect
+        }
+        caretBlink.animateTo(
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = 1000
+                    1f at 0
+                    1f at 499
+                    0f at 500
+                    0f at 999
+                },
+            ),
+        )
+    }
+
+    // `drawBehind` 读取的必须是 Compose 状态，否则动画帧不会触发重绘；
+    // `Animatable.value` 本身是快照状态，转成 `State` 反而多一层。
+    val caretAlpha = caretBlink.value
+
     // 高亮条的动画位置。
     //
     // 只在「起点和终点都落在当前视口里」时才滑动：那种情况下用户能看见这条
@@ -348,6 +397,31 @@ fun CodeEditor(
         }
     }
 
+    /**
+     * 加粗光标。
+     *
+     * 系统光标（[cursorBrush]）的宽度就是字形宽度，等宽字体下约 1.5px，
+     * 在深色代码底上很难一眼找到。这里自己画一根 [CaretWidth] 宽的竖条，
+     * 并用强调色——它比字形宽，位置和闪烁节奏仍然跟系统光标一致。
+     *
+     * 系统光标由 [cursorBrush] 设为透明从而隐藏，否则会与这一根重叠成双线。
+     */
+    fun DrawScope.drawCaret() {
+        val result = layout ?: return
+        val cursor = runCatching {
+            result.getCursorRect(value.selection.end.coerceIn(0, result.layoutInput.text.length))
+        }.getOrNull() ?: return
+        // 失焦时只留一根静态淡条；有焦点时按 [caretBlink] 闪烁。
+        val alpha = if (isFocused) caretAlpha else 0.35f
+        if (alpha <= 0.01f) return
+        drawRect(
+            color = colors.caret.copy(alpha = alpha),
+            topLeft = Offset(cursor.left, cursor.top),
+            size = Size(CaretWidth.toPx(), cursor.height),
+        )
+    }
+
+
     /** 统一的上报出口：内容与光标位置每次变化都走这里。 */
     fun emit(updated: TextFieldValue) {
         onValueChange(updated)
@@ -383,7 +457,11 @@ fun CodeEditor(
      * 的时机，等文本已经进到状态里就分辨不出用户想输入的是左括号还是右括号。
      */
     fun handleTextChange(updated: TextFieldValue) {
-        history.record(value, now = currentMillis())
+        // 只有文本真的变了才记历史。`onValueChange` 在纯光标移动时也会触发，
+        // 若照记不误，Ctrl+Z 会先「撤销」几次光标移动，用户会觉得撤销失灵。
+        if (updated.text != value.text) {
+            history.record(value, now = currentMillis())
+        }
 
         val next = when {
             // 删掉一个字符，且删的是自动补全的左半边 → 连右半边一起删。
@@ -554,7 +632,7 @@ fun CodeEditor(
                         .height(with(density) { lineHeightPx.toDp() })
                         .clickable(
                             indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = codeInteraction,
                         ) {
                             foldedRegions = if (index in foldedRegions) {
                                 foldedRegions - index
@@ -615,7 +693,10 @@ fun CodeEditor(
                     value = value,
                     onValueChange = ::handleTextChange,
                     textStyle = textStyle.copy(color = colors.syntax.plain),
-                    cursorBrush = SolidColor(colors.caret),
+                    // 系统光标设为透明：它只有字形那么宽，几乎看不见。
+                    // 真正的光标由 [drawCaret] 画在绘制层里，位置与它同源。
+                    cursorBrush = SolidColor(Color.Transparent),
+                    interactionSource = codeInteraction,
                     visualTransformation = LumiCodeTransformation(
                         rules = rules,
                         colors = colors,
@@ -658,7 +739,10 @@ fun CodeEditor(
                         // 括号高亮必须排在 padding **之后**：这样绘制层的原点就是文本
                         // 起点，与 `getBoundingBox` 给出的坐标同源，不需要手动扣 padding。
                         // 放在 padding 之前，绘制层包含 padding 区域，高亮就会整体偏左上。
-                        .drawBehind { drawBracketHighlights() },
+                        .drawBehind {
+                            drawBracketHighlights()
+                            drawCaret()
+                        },
                 )
             }
 

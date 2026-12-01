@@ -113,6 +113,47 @@ class HistoryTest {
     }
 
     @Test
+    fun 纯光标移动不会产生多余的撤销步() {
+        // 编辑器在文本没变时不会调用 record（见 handleTextChange）。
+        // 这条守住结果：只有真正编辑产生的那一步可撤销，撤销后栈就空了。
+        val history = UndoHistory()
+        history.reset(value("abc"))
+        history.record(value("abc"), now = 0)   // 唯一一次真实编辑前的状态
+
+        assertTrue(history.canUndo)
+        val undone = assertNotNull(history.undo(value("abc", caret = 3)))
+        assertEquals("abc", undone.text)
+        assertFalse(history.canUndo, "一次编辑只应撤销一步")
+    }
+
+    @Test
+    fun 撤销后光标落在被撤掉内容的起点() {
+        val history = UndoHistory()
+        history.reset(value("val a = 1"))
+        // 在中间插入一段，再把光标移到末尾——撤销时光标应回到插入点，而不是末尾。
+        val inserted = value("val a = 123", caret = 11)
+        history.record(value("val a = 1", caret = 9), now = 0)
+        val restored = assertNotNull(history.undo(inserted))
+        assertEquals("val a = 1", restored.text)
+        assertEquals(9, restored.selection.end, "光标应落在插入开始的位置")
+    }
+
+    @Test
+    fun 撤销重做一圈后文本与光标都回到原处() {
+        val history = UndoHistory()
+        history.reset(value("ab"))
+        val afterEdit = value("abcd", caret = 4)
+        history.record(value("ab", caret = 2), now = 0)
+
+        val undone = assertNotNull(history.undo(afterEdit))
+        assertEquals("ab", undone.text)
+        val redone = assertNotNull(history.redo(undone))
+        assertEquals("abcd", redone.text)
+        // 重做后光标也落在改动起点，而不是文本末尾。
+        assertEquals(2, redone.selection.end)
+    }
+
+    @Test
     fun consecutiveTypingCollapsesIntoOneStep() {
         val history = UndoHistory()
         history.reset(value(""))

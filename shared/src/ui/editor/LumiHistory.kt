@@ -47,6 +47,10 @@ class UndoHistory(private val limit: Int = 200) {
      *
      * 判定规则：文本长度变化正好 ±1 且距上次记录不超过 [typingWindow] 毫秒，
      * 视为继续打字，不再压栈——否则每个字符都要撤销一次。
+     *
+     * 纯光标移动**不要调用这里**：文本域的 `onValueChange` 在只挪光标时也会触发，
+     * 若一并压栈，撤销栈里就会混进「只挪了光标」的记录。调用方用
+     * [TextFieldValue.text] 是否变化来判断即可。
      */
     fun record(before: TextFieldValue, now: Long, typingWindow: Long = 600) {
         val justTyped = kotlin.math.abs(before.text.length - lastText.length) == 1
@@ -69,21 +73,38 @@ class UndoHistory(private val limit: Int = 200) {
     /**
      * 撤销一步：把当前值压进重做栈，弹出一条旧快照。
      *
+     * 返回的文本来自快照，光标则落在**这次改动开始的位置**：那里正是被撤掉内容
+     * 原来的起点，用户接着能看见「刚刚消失的是什么」。若沿用快照里记录的光标，
+     * 撤销会连带把光标挪回很久以前的位置，感觉像「跳了两次」。
+     *
      * 没有可回退的历史时返回 null，调用方据此决定是否吞掉这次按键。
      */
     fun undo(current: TextFieldValue): TextFieldValue? {
         val previous = undoStack.removeLastOrNull() ?: return null
         redoStack.addLast(Snapshot(current.text, current.selection))
         remember(previous)
-        return TextFieldValue(previous.text, selection = previous.selection)
+        return TextFieldValue(previous.text, selection = TextRange(divergence(previous.text, current.text)))
     }
 
-    /** 重做一步。 */
+    /** 重做一步；光标落在改动起点，规则同 [undo]。 */
     fun redo(current: TextFieldValue): TextFieldValue? {
         val next = redoStack.removeLastOrNull() ?: return null
         undoStack.addLast(Snapshot(current.text, current.selection))
         remember(next)
-        return TextFieldValue(next.text, selection = next.selection)
+        return TextFieldValue(next.text, selection = TextRange(divergence(next.text, current.text)))
+    }
+
+    /**
+     * 两段文本第一个不同的位置。
+     *
+     * 撤销／重做时，这个位置就是「刚刚被改掉的那段」的起点，
+     * 把光标放这里既不会乱跳，也正好对着变化处。
+     */
+    private fun divergence(a: String, b: String): Int {
+        val limit = minOf(a.length, b.length)
+        var i = 0
+        while (i < limit && a[i] == b[i]) i++
+        return i
     }
 
     /** 撤销／重做之后，把「上一步」对齐到新状态，避免下次打字误判。 */
