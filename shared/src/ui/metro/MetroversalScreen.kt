@@ -524,15 +524,15 @@ private fun AcrylicNavPanel(
                 )
             }
 
-            // 设置固定在面板最下方：它不属于页面列表，用弹簧把上面的列表撑开。
+            // 「关于」固定在面板最下方：它不属于页面列表，用弹簧把上面的列表撑开。
             // 条目本身贴住面板底边，因此不再留尾部间距。
             Spacer(Modifier.weight(1f))
             MetroNavRow(
-                label = MetroData.settingsNav.label,
-                icon = MetroData.settingsNav.icon,
-                selected = state.page == MetroPage.Settings,
+                label = MetroData.pinnedNav.label,
+                icon = MetroData.pinnedNav.icon,
+                selected = state.page == MetroData.pinnedNav.page,
                 collapse = collapse,
-                onClick = { state.openPage(MetroPage.Settings) },
+                onClick = { state.openPage(MetroData.pinnedNav.page) },
             )
         }
     }

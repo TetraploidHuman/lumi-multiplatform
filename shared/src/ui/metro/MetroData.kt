@@ -236,17 +236,18 @@ object MetroData {
     }
 
     /** 侧栏里按顺序排列的页面；「设置」不在此列，它被钉在面板最下方。 */
+    /** 侧栏里按顺序排列的页面；「关于」不在此列，它被钉在面板最下方。 */
     val navItems: List<MetroNavItem> = listOf(
         MetroNavItem(MetroPage.Projects, MetroIcons.Folder),
         MetroNavItem(MetroPage.Editor, MetroIcons.FileCode),
         MetroNavItem(MetroPage.StartMenu, MetroIcons.Monitor),
-        MetroNavItem(MetroPage.About, MetroIcons.Computer),
+        MetroNavItem(MetroPage.Settings, MetroIcons.Settings),
     )
 
-    /** 固定在面板最下方的「设置」。 */
-    val settingsNav: MetroNavItem = MetroNavItem(MetroPage.Settings, MetroIcons.Settings)
+    /** 固定在面板最下方的「关于」。 */
+    val pinnedNav: MetroNavItem = MetroNavItem(MetroPage.About, MetroIcons.Computer)
 
     /** 按页面查侧栏条目；未知页面退回第一项。 */
     fun navItemFor(page: MetroPage): MetroNavItem =
-        (navItems + settingsNav).firstOrNull { it.page == page } ?: navItems.first()
+        (navItems + pinnedNav).firstOrNull { it.page == page } ?: navItems.first()
 }
