@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -35,10 +36,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -92,7 +95,21 @@ private val FoldMarkerSize = 14.dp
  * 这里自己画一根 3dp 的竖条：明显比字形宽，又不会粗到遮住相邻字符。
  * 视觉上接近 VS Code 的「line-thick」，比默认的 line 更容易找到。
  */
+/**
+ * 字形宽度取不到时的光标回退宽度。
+ *
+ * 正常情况下光标宽度等于一个字符的实测宽度（见 [drawCaret]）；
+ * 只有字体尚未加载、`charWidthPx` 还是 0 的那些帧才会用到这个值。
+ */
 private val CaretWidth = 6.dp
+
+/**
+ * 光标停止移动多久后开始闪烁。
+ *
+ * 与平台默认节奏接近：500ms 足够让用户看清「光标停在这里了」，
+ * 又不会让打字过程中一直看到闪烁。
+ */
+private const val BlinkDelay = 500L
 
 /**
  * 可编辑的代码区：左侧行号槽 + 右侧真正的文本输入。
@@ -280,6 +297,23 @@ fun CodeEditor(
             ?: linePositions.lastOrNull()
             ?: 0f
 
+    /**
+     * 视口内某个纵向位置落在哪一显示行。
+     *
+     * 用于「点击空白处把光标放过去」：把点击的 y 减去顶部内边距与滚动偏移，
+     * 再与每一行的真实顶部像素比较（[linePositions] 已含折行与折叠的结果）。
+     */
+    fun displayLineAt(y: Float, scrollY: Float, padTopPx: Float): Int {
+        if (linePositions.isEmpty()) return 0
+        val contentY = y + scrollY - padTopPx
+        // 找最后一个顶部不超过 contentY 的显示行。
+        var result = 0
+        for (i in linePositions.indices) {
+            if (linePositions[i] <= contentY) result = i else break
+        }
+        return result.coerceIn(0, displayLineSources.lastIndex.coerceAtLeast(0))
+    }
+
     val gutterDigits = lineCount.toString().length.coerceAtLeast(2)
     val gutterWidth: Dp = (dimens.gutterWidth + (gutterDigits - 2) * 8).dp
 
@@ -294,16 +328,20 @@ fun CodeEditor(
     /**
      * 光标闪烁。
      *
-     * 系统光标被隐藏后（它太细，见 [CaretWidth]），闪烁得自己来：
-     * 一秒钟一个循环、各占一半，与平台默认节奏一致。
-     * 只在有焦点时闪；失焦时保持常亮（但画得淡）。
+     * 系统光标被隐藏后（它只有一像素宽，见 [drawCaret]），闪烁得自己来。
+     * 规则与主流编辑器一致：
+     *
+     * - **光标位置或文本一变，就立刻恢复常亮**，并从那一刻重新计时——
+     *   否则用户按方向键时，光标正好处在「灭」的那半秒，会以为移动没生效；
+     * - 停手 [BlinkDelay] 毫秒后开始闪烁，一秒钟一个循环、各占一半；
+     * - 失焦时常亮但画得淡（见 [drawCaret]）。
      */
     val caretBlink = remember { Animatable(1f) }
-    LaunchedEffect(isFocused) {
-        if (!isFocused) {
-            caretBlink.snapTo(1f)
-            return@LaunchedEffect
-        }
+    LaunchedEffect(isFocused, value.selection, value.text) {
+        // 任何移动／输入都先把光标点亮，再重新等待。
+        caretBlink.snapTo(1f)
+        if (!isFocused) return@LaunchedEffect
+        delay(BlinkDelay)
         caretBlink.animateTo(
             targetValue = 0f,
             animationSpec = infiniteRepeatable(
@@ -398,26 +436,30 @@ fun CodeEditor(
     }
 
     /**
-     * 加粗光标。
+     * 方块光标，宽度恰好一个字符。
      *
-     * 系统光标（[cursorBrush]）的宽度就是字形宽度，等宽字体下约 1.5px，
-     * 在深色代码底上很难一眼找到。这里自己画一根 [CaretWidth] 宽的竖条，
-     * 并用强调色——它比字形宽，位置和闪烁节奏仍然跟系统光标一致。
+     * 这就是终端里的方块光标：宽度取自实测字宽（[charWidthPx]，等宽字体下所有
+     * ASCII 字符同宽），高度取自当前行的矩形，因此它精确占据「下一个字符」的位置。
      *
-     * 系统光标由 [cursorBrush] 设为透明从而隐藏，否则会与这一根重叠成双线。
+     * 方块是实心的，光标亮着时盖住的那一格里看不到字——与终端一致。
+     * 不再尝试「重绘字形做反向」，那种做法靠两次绘制叠加，亚像素偏移会让笔画显得发粗。
+     *
+     * 系统光标由 [cursorBrush] 设为透明从而隐藏，否则会与方块重叠。
      */
     fun DrawScope.drawCaret() {
         val result = layout ?: return
-        val cursor = runCatching {
-            result.getCursorRect(value.selection.end.coerceIn(0, result.layoutInput.text.length))
-        }.getOrNull() ?: return
+        val end = value.selection.end.coerceIn(0, result.layoutInput.text.length)
+        val cursor = runCatching { result.getCursorRect(end) }.getOrNull() ?: return
         // 失焦时只留一根静态淡条；有焦点时按 [caretBlink] 闪烁。
         val alpha = if (isFocused) caretAlpha else 0.35f
         if (alpha <= 0.01f) return
+        // 宽度用一个字符的实测宽度；字形宽度取不到时退回 [CaretWidth]，
+        // 避免在字体尚未加载时方块变成 0 宽。
+        val width = if (charWidthPx > 0f) charWidthPx else CaretWidth.toPx()
         drawRect(
             color = colors.caret.copy(alpha = alpha),
             topLeft = Offset(cursor.left, cursor.top),
-            size = Size(CaretWidth.toPx(), cursor.height),
+            size = Size(width, cursor.height),
         )
     }
 
@@ -651,6 +693,31 @@ fun CodeEditor(
             val viewportWidth = maxWidth
             // 视口高度：高亮条据此判断「要不要滑动」——两端都可见才做动画。
             SideEffect { viewportHeightPx = with(density) { maxHeight.toPx() } }
+
+            // 点击空白处：文本域只覆盖到文本内容为止，最长一行右侧、以及文本
+            // 下方的空白都不属于它的命中区。点这些地方应该和 IDE 一样——
+            // 把光标放到「所点那一行的末尾」，而不是毫无反应。
+            // 这一层铺满整个视口、位于文本域**下方**，因此不会挡住正常的文本点击。
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(value.text, foldedRegions, softWrap, charWidthPx) {
+                        detectTapGestures { offset ->
+                            // 点在哪一行：把纵向位置换算成显示行，再换回原文行。
+                            val displayLine = displayLineAt(
+                                y = offset.y,
+                                scrollY = verticalScrollState.value.toFloat(),
+                                padTopPx = CodePaddingTop.toPx(),
+                            )
+                            val sourceLine = displayLineSources.getOrNull(displayLine)
+                                ?: displayLineSources.lastOrNull()
+                                ?: 0
+                            val end = sourceLineEndOffset(value.text, sourceLine)
+                            onValueChange(value.copy(selection = TextRange(end)))
+                        }
+                    },
+            )
+
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(
                     color = colors.currentLine,
@@ -726,8 +793,11 @@ fun CodeEditor(
                         // 横向滚动容器给的是无界宽度，`fillMaxWidth()` 在这里会退化成
                         // 「内容固有宽度」：最长一行右边的空白因此不属于文本域，
                         // 点上去既不放光标也不聚焦。显式要求不小于视口宽度才对。
-                        // 折行时容器宽度就是视口宽度，不能再要求「至少」多宽。
-                        .widthIn(min = if (softWrap) 0.dp else viewportWidth)
+                        // 折行时容器宽度就是视口宽度，`fillMaxWidth` 直接铺满即可。
+                        .then(
+                            if (softWrap) Modifier.fillMaxWidth()
+                            else Modifier.widthIn(min = viewportWidth),
+                        )
                         // 缩进、撤销、补全都在这一层拦截：文本域的默认行为
                         // 会把 Tab 当焦点切换键，回车也只插入裸换行。
                         .onPreviewKeyEvent { event -> handleKey(event) }
@@ -878,4 +948,11 @@ private fun sourceLineStart(text: String, line: Int): Int {
         remaining--
     }
     return at
+}
+
+/** 第 [line]（0 基）个源码行的**末尾**偏移（不含换行符）。 */
+private fun sourceLineEndOffset(text: String, line: Int): Int {
+    val start = sourceLineStart(text, line)
+    val next = text.indexOf('\n', start)
+    return if (next < 0) text.length else next
 }

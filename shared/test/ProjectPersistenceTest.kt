@@ -29,6 +29,26 @@ class ProjectPersistenceTest {
     }
 
     @Test
+    fun 开始屏幕的项目图块会进入该项目的编辑器() {
+        // 图块的动作是「打开某个项目」；它必须把页面切到编辑器，
+        // 否则用户点了图块只会停在项目列表上（这正是一次真实回归）。
+        val state = state()
+        val project = state.projectCards.single()
+
+        assertTrue(state.openProjectByName(project.name), "应当找到并打开该项目")
+        assertEquals(project.name, state.recentProject?.name, "当前项目应切换过去")
+        assertEquals(MetroPage.Editor, state.page, "页面应切到编辑器")
+    }
+
+    @Test
+    fun 打开不存在的项目不会改变当前页() {
+        val state = state()
+        state.openPage(MetroPage.Projects)
+        assertFalse(state.openProjectByName("不存在的项目"))
+        assertEquals(MetroPage.Projects, state.page, "找不到项目时不该乱跳")
+    }
+
+    @Test
     fun aNewProjectSurvivesARestart() {
         val store = InMemoryProjectStore()
         val first = state(store)

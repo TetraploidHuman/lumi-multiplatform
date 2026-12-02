@@ -326,10 +326,16 @@ private fun startTile(
             // 而不是先把用户送回文件浏览器再让他自己点。
             is MetroStartAction.OpenPage -> navigate(LumiDestination.Files(action.page.title))
             is MetroStartAction.OpenProject -> {
-                // 先跳到文件浏览器，再让它切到编辑器：
-                // 这样返回键能回到项目页，而不是直接退回开始屏幕。
-                navigate(LumiDestination.Files(MetroPage.Projects.title))
-                state.openProjectByName(action.name)
+                // 顺序很关键：先让状态层打开项目（它会把当前页切到编辑器），
+                // 再切到文件浏览器。反之，`navigate` 会带上 `initialNav`，
+                // `MetroversalScreen` 随即用 `openPage(项目)` 把页面拉回项目列表，
+                // 用户看到的就是「点了却进不去」。
+                if (state.openProjectByName(action.name)) {
+                    navigate(LumiDestination.Files(MetroPage.Editor.title))
+                } else {
+                    // 项目已被改名或删除：退回项目页，至少让用户看到现有的项目。
+                    navigate(LumiDestination.Files(MetroPage.Projects.title))
+                }
             }
             MetroStartAction.Placeholder -> Unit
         }
