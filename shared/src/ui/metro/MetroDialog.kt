@@ -5,6 +5,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +27,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -38,7 +47,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
@@ -46,6 +59,7 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
 import org.tetraploid.lumimultiplatform.ui.design.tappable
+import org.tetraploid.lumimultiplatform.ui.editor.rememberCaretBlink
 
 /**
  * Metro 风格的对话窗。
@@ -147,6 +161,26 @@ fun MetroDialog(
 }
 
 /**
+ * 输入框的光标。
+ *
+ * 与编辑器方块光标同一套规则：颜色取 [LumiColors.caret]，节奏取
+ * [rememberCaretBlink]——两处外观与闪烁完全一致，用户不会觉得那是两种东西。
+ *
+ * 宽度按当前字号折算（等宽字体下约 0.6 em），而不是固定 dp：
+ * 弹窗里是一行正文，方块与字符差不多宽才不会盖住相邻的字。
+ */
+private fun DrawScope.drawFieldCaret(rect: Rect?, color: Color, textSizePx: Float, alpha: Float) {
+    if (rect == null || alpha <= 0.01f) return
+    // 0.6em 是等宽字体里一个字符的典型宽度；再留一点余量，让方块恰好压住一格。
+    val width = (textSizePx * 0.6f).coerceAtLeast(2f)
+    drawRect(
+        color = color.copy(alpha = alpha),
+        topLeft = rect.topLeft,
+        size = Size(width, rect.height),
+    )
+}
+
+/**
  * 模态遮罩。
  *
  * 比常见的 0x80000000 稍淡：这套界面底色本来就深，压太重会让背后的内容
@@ -195,9 +229,31 @@ fun MetroTextArea(
     minLines: Int = 6,
 ) {
     val interaction = rememberInteractionState()
-    val underline = if (interaction.hovered) Metro.Accent else Metro.TextMuted
     val colors = LocalLumiColors.current
     val typography = LocalLumiTypography.current
+    // 下划线是一条 1dp 细线，悬停高亮同样要用 primary 角色才看得见。
+    val underline = if (interaction.hovered) colors.accentStrong else Metro.TextMuted
+
+    // 与单行版一致：内部持有 TextFieldValue 才能自绘更粗的光标。
+    var field by remember { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    LaunchedEffect(value) {
+        if (field.text != value) {
+            field = TextFieldValue(value, selection = TextRange(value.length))
+        }
+    }
+
+    // 光标外观与节奏与单行版、编辑器完全一致。
+    val fieldFocus = remember { MutableInteractionSource() }
+    val isFocused by fieldFocus.collectIsFocusedAsState()
+    val caretAlpha = rememberCaretBlink(
+        isFocused = isFocused,
+        selection = field.selection,
+        text = field.text,
+    )
+    // 绘制 lambda 不是组合作用域，字号必须在组合期先取出来。
+    val monoDensity = LocalDensity.current
+    val monoSizePx = with(monoDensity) { typography.monoSmall.fontSize.toPx() }
 
     Column(modifier.fillMaxWidth()) {
         Box(
@@ -213,11 +269,32 @@ fun MetroTextArea(
                 )
             }
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = field,
+                onValueChange = { updated ->
+                    field = updated
+                    if (updated.text != value) onValueChange(updated.text)
+                },
                 textStyle = typography.monoSmall.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(Metro.Accent),
-                modifier = Modifier.fillMaxWidth(),
+                // 系统光标太细（约 1px），改由下面自己画一根与编辑器一致的方块。
+                cursorBrush = SolidColor(Color.Transparent),
+                interactionSource = fieldFocus,
+                onTextLayout = { result -> textLayout = result },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val layout = textLayout
+                        if (layout != null) {
+                            val rect = runCatching {
+                                layout.getCursorRect(field.selection.end.coerceIn(0, layout.layoutInput.text.length))
+                            }.getOrNull()
+                            drawFieldCaret(
+                                rect = rect,
+                                color = colors.caret,
+                                textSizePx = monoSizePx,
+                                alpha = caretAlpha,
+                            )
+                        }
+                    },
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(underline))
@@ -239,17 +316,51 @@ fun MetroTextField(
 ) {
     val focusRequester = remember { FocusRequester() }
     val interaction = rememberInteractionState()
-    val underline = if (interaction.hovered) Metro.Accent else Metro.TextMuted
+    val colors = LocalLumiColors.current
+    // 下划线是一条 1dp 细线，悬停高亮同样要用 primary 角色才看得见。
+    val underline = if (interaction.hovered) colors.accentStrong else Metro.TextMuted
+
+    // 自绘光标需要知道它落在哪：把排版结果存下来，绘制时按当前光标位置实时求矩形。
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    // 文本域需要知道光标位置才能画出更粗的光标，因此内部持有 TextFieldValue，
+    // 对外仍然只有 String —— 调用方不必关心选区这种细节。
+    var field by remember { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+    // 外部改了值（例如清空输入框）时同步进来，同时把光标放到末尾。
+    LaunchedEffect(value) {
+        if (field.text != value) {
+            field = TextFieldValue(value, selection = TextRange(value.length))
+        }
+    }
+
+    // 与编辑器共用同一套闪烁节奏与颜色，两处光标不会「看起来是两种东西」。
+    // 焦点来自文本域自己的 interactionSource，因此要把同一个源传给它。
+    val isFocused by interaction.source.collectIsFocusedAsState()
+    val caretAlpha = rememberCaretBlink(
+        isFocused = isFocused,
+        selection = field.selection,
+        text = field.text,
+    )
+    // 绘制 lambda 不是组合作用域，字号必须在组合期先取出来。
+    val bodyDensity = LocalDensity.current
+    val bodyTextSizePx = with(bodyDensity) { Metro.BodyText.fontSize.toPx() }
 
     Column(modifier.fillMaxWidth()) {
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = field,
+            onValueChange = { updated ->
+                field = updated
+                if (updated.text != value) onValueChange(updated.text)
+            },
             singleLine = true,
             textStyle = Metro.BodyText,
-            cursorBrush = SolidColor(Metro.Accent),
+            interactionSource = interaction.source,
+            // 隐藏系统光标，改由下面自己画一根与编辑器一致的方块（见 [drawFieldCaret]）。
+            // `cursorBrush` 的宽度固定为字形宽度，无法加粗，也不会闪烁。
+            cursorBrush = SolidColor(Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSubmit?.invoke() }),
+            onTextLayout = { result -> textLayout = result },
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
@@ -262,7 +373,24 @@ fun MetroTextField(
                         false
                     }
                 }
-                .padding(vertical = 6.dp),
+                .padding(vertical = 6.dp)
+                // 绘制层必须排在 padding **之后**：这样它的原点就是文本起点，
+                // 与 `getCursorRect` 给出的坐标同源。排在 padding 之前，
+                // 绘制层包含内边距，光标会比文字高出那一段（表现为「往上飘」）。
+                .drawBehind {
+                    val layout = textLayout
+                    if (layout != null) {
+                        val rect = runCatching {
+                            layout.getCursorRect(field.selection.end.coerceIn(0, layout.layoutInput.text.length))
+                        }.getOrNull()
+                        drawFieldCaret(
+                            rect = rect,
+                            color = colors.caret,
+                            textSizePx = bodyTextSizePx,
+                            alpha = caretAlpha,
+                        )
+                    }
+                },
             decorationBox = { inner ->
                 Box {
                     if (value.isEmpty()) {

@@ -75,6 +75,13 @@ data class LumiColors(
     val hover: Color,
     val pressed: Color,
     val accent: Color,
+    /**
+     * 小面积强调色：primary 角色，比 [accent] 的容器色更深（深色主题则更亮）。
+     *
+     * 用于光标、输入框下划线、图标这类「一两像素宽」的元素。
+     * [accent] 是容器角色，浅色主题下接近白底，画一根细线根本看不见。
+     */
+    val accentStrong: Color,
     val accentPressed: Color,
     val accentSubtle: Color,
     val onAccent: Color,
@@ -88,6 +95,7 @@ data class LumiColors(
     val gutterBackground: Color,
     val currentLine: Color,
     val selection: Color,
+    /** 编辑器的方块光标：实心大块，因此沿用强调色本身（容器色）。 */
     val caret: Color,
     val syntax: LumiSyntaxColors,
     /** 查找命中的底色（非当前项）。 */
@@ -111,8 +119,12 @@ data class LumiColors(
         // 这样色块与文字都被规范钉死，不必再逐个试。
         val accent = bucket.of(isDark, forContainer = true)
         val onAccent = bucket.on(isDark, forContainer = true)
+        // 小面积元素（下划线、图标）走 primary 角色：
+        // 容器色是「大块浅底」，拿它画一根一像素的线条必然看不清。
+        val accentStrong = bucket.of(isDark, forContainer = false)
         return copy(
             accent = accent,
+            accentStrong = accentStrong,
             accentPressed = LumiTone.atTone(accent, LumiTone.toneOf(accent) - 8),
             accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
             selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
@@ -153,6 +165,9 @@ data class LumiColors(
             // 强调色的文字按 MD3 的 tone 表取，而不是现场比较黑白：
             // 规范保证 tone(10/90) 压在 tone(90/30) 上必然达到 AA 以上。
             val onAccent = LumiAccents.Default.on(isDark, forContainer = true)
+        // primary 角色：同一色相、更极端的 tone（深色主题更亮、浅色主题更深）。
+        // 输入框下划线这类一两像素宽的线条用它，容器色在白底上根本看不见。
+        val strong = LumiTone.atTone(accent, if (isDark) 80.0 else 40.0)
             return LumiColors(
                 isDark = isDark,
                 base = shade(isDark, Color(0xFF000000), Color(0xFFFFFFFF)),
@@ -163,6 +178,7 @@ data class LumiColors(
                 hover = shade(isDark, Color(0x0FFFFFFF), Color(0x0A000000)),
                 pressed = shade(isDark, Color(0x1FFFFFFF), Color(0x14000000)),
                 accent = accent,
+                accentStrong = strong,
                 accentPressed = LumiTone.atTone(accent, LumiTone.toneOf(accent) - 8),
                 accentSubtle = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
                 onAccent = onAccent,
@@ -176,6 +192,8 @@ data class LumiColors(
                 gutterBackground = shade(isDark, Color(0xFF1B1B1B), Color(0xFFF2F2F2)),
                 currentLine = shade(isDark, Color(0x0FFFFFFF), Color(0x08000000)),
                 selection = accent.copy(alpha = if (isDark) 0.35f else 0.26f),
+                // 编辑器方块光标沿用强调色本身：它是实心大块，
+                // 换任何其他 tone 都会与主题色块脱节。
                 caret = accent,
                 findMatch = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
                 findCurrent = accent,

@@ -328,37 +328,14 @@ fun CodeEditor(
     /**
      * 光标闪烁。
      *
-     * 系统光标被隐藏后（它只有一像素宽，见 [drawCaret]），闪烁得自己来。
-     * 规则与主流编辑器一致：
-     *
-     * - **光标位置或文本一变，就立刻恢复常亮**，并从那一刻重新计时——
-     *   否则用户按方向键时，光标正好处在「灭」的那半秒，会以为移动没生效；
-     * - 停手 [BlinkDelay] 毫秒后开始闪烁，一秒钟一个循环、各占一半；
-     * - 失焦时常亮但画得淡（见 [drawCaret]）。
+     * 与对话框输入框共用 [rememberCaretBlink]，两处的颜色与节奏因此一致。
+     * 失焦时常亮但画得淡（见 [drawCaret]）。
      */
-    val caretBlink = remember { Animatable(1f) }
-    LaunchedEffect(isFocused, value.selection, value.text) {
-        // 任何移动／输入都先把光标点亮，再重新等待。
-        caretBlink.snapTo(1f)
-        if (!isFocused) return@LaunchedEffect
-        delay(BlinkDelay)
-        caretBlink.animateTo(
-            targetValue = 0f,
-            animationSpec = infiniteRepeatable(
-                animation = keyframes {
-                    durationMillis = 1000
-                    1f at 0
-                    1f at 499
-                    0f at 500
-                    0f at 999
-                },
-            ),
-        )
-    }
-
-    // `drawBehind` 读取的必须是 Compose 状态，否则动画帧不会触发重绘；
-    // `Animatable.value` 本身是快照状态，转成 `State` 反而多一层。
-    val caretAlpha = caretBlink.value
+    val caretAlpha = rememberCaretBlink(
+        isFocused = isFocused,
+        selection = value.selection,
+        text = value.text,
+    )
 
     // 高亮条的动画位置。
     //

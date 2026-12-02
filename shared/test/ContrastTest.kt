@@ -83,6 +83,39 @@ class ContrastTest {
     }
 
     @Test
+    fun 细线强调色在浅底上看得见() {
+        // 输入框下划线与「加粗」的输入框光标都用 accentStrong：
+        // 它是一根几像素宽的线，按 WCAG 对非文本 UI 元素的 3:1 要求验。
+        for (colors in listOf(dark, light)) {
+            val onChrome = LumiContrast.ratio(colors.accentStrong, colors.metro.chrome)
+            assertTrue(
+                onChrome >= LumiContrast.AA_LARGE,
+                "accentStrong is only ${onChrome.toString().take(4)}:1 on the dialog surface",
+            )
+            val onEditor = LumiContrast.ratio(colors.accentStrong, colors.editorBackground)
+            assertTrue(
+                onEditor >= LumiContrast.AA_LARGE,
+                "accentStrong is only ${onEditor.toString().take(4)}:1 on the editor background",
+            )
+        }
+    }
+
+    @Test
+    fun 强调色比细线强调色更浅() {
+        // 容器色是给大块底色用的，细线强调色必须比它更极端——
+        // 否则「线」和「块」的区别就只剩面积了。
+        for (colors in listOf(dark, light)) {
+            val strong = LumiContrast.luminance(colors.accentStrong)
+            val container = LumiContrast.luminance(colors.accent)
+            if (colors.isDark) {
+                assertTrue(strong > container, "dark theme: accentStrong should be brighter")
+            } else {
+                assertTrue(strong < container, "light theme: accentStrong should be darker")
+            }
+        }
+    }
+
+    @Test
     fun goldPairIsReachableInBothThemes() {
         // 端到端确认：主题色块上的文字（MD3 容器角色）在 8 个色位 × 2 个主题下
         // 全部达标。这条是前面所有讨论最终要守住的东西。
