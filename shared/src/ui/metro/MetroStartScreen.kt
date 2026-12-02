@@ -298,12 +298,6 @@ private fun TileRow(gap: Dp, content: @Composable RowScope.() -> Unit) {
     )
 }
 
-/** 板面上的一列图块，用于 2x2 区块内部的上下两行。 */
-@Composable
-private fun TileColumn(gap: Dp, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(gap), content = content)
-}
-
 /**
  * 按跨度摆放一个图块。
  *
@@ -343,37 +337,28 @@ private fun startTile(
 }
 
 /**
- * 第一组：应用的页面入口，外加一排占位图块。
+ * 第一组：应用里真实存在的页面。
  *
- * 布局保持原有的 2 行 x 6 单位：
+ * 2 行 × 6 单位的栅格，全部是能跳转的入口：
  *
- *   projects(4x2)  editor     startMenu
- *                  settings   about
- *   files(2x2)     nvidia(2x2)   intel(2x2)
+ *   projects(4x2)   files(2x2)
+ *   editor(2x2)     settings(2x2)   about(2x2)
  *
- * 第一行是真实入口；第二行是占位——有图标与名字、点击不动，
- * 等对应功能做出来再逐个替换。它们填满栅格，开始屏幕才不会塌成一行。
+ * 这里不再有占位图块：开始屏幕上的每一块都对应应用里的一页，
+ * 点下去都有反应。编辑器、设置、关于之前只以 1x1 迷你图块出现，
+ * 那种块不显示文字、也点不准，现在统一按 2x2 摆放。
  */
 @Composable
 private fun FeatureTiles(unit: Dp, gap: Dp, state: MetroState) {
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         TileRow(gap) {
             startTile(MetroStartData.projects, unit, gap, state, cols = 4, rows = 2)
-            TileColumn(gap) {
-                TileRow(gap) {
-                    startTile(MetroStartData.editor, unit, gap, state)
-                    startTile(MetroStartData.startMenu, unit, gap, state)
-                }
-                TileRow(gap) {
-                    startTile(MetroStartData.settings, unit, gap, state)
-                    startTile(MetroStartData.about, unit, gap, state)
-                }
-            }
+            startTile(MetroStartData.files, unit, gap, state, cols = 2, rows = 2)
         }
         TileRow(gap) {
-            startTile(MetroStartData.files, unit, gap, state, cols = 2, rows = 2)
-            startTile(MetroStartData.nvidia, unit, gap, state, cols = 2, rows = 2)
-            startTile(MetroStartData.intel, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.editor, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.settings, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.about, unit, gap, state, cols = 2, rows = 2)
         }
     }
 }
@@ -382,6 +367,8 @@ private fun FeatureTiles(unit: Dp, gap: Dp, state: MetroState) {
  * 第二组：真实项目。
  *
  * 每行两块（4x2 与 2x2），与第一组的栅格对齐。
+ * **两行的宽窄顺序相反**：第一行「宽 + 窄」，第二行「窄 + 宽」，
+ * 这样右侧的接缝错开、形成咬合感，而不会变成一条笔直的竖线。
  * 项目不足两块时用占位图块补齐，保证这一组不会只剩半行。
  */
 @Composable
@@ -399,8 +386,10 @@ private fun ProjectTiles(
             TileRow(gap) {
                 repeat(2) { columnIndex ->
                     val project = slots.getOrNull(rowIndex * 2 + columnIndex)
-                    // 靠左的块宽、靠右的块窄，与第一行的节奏一致。
-                    val cols = if (columnIndex == 0) 4 else 2
+                    // 偶数行宽块在左，奇数行宽块在右——上下两行的接缝因此错开。
+                    val wideOnLeft = rowIndex % 2 == 0
+                    val isWide = (columnIndex == 0) == wideOnLeft
+                    val cols = if (isWide) 4 else 2
                     val tile = project?.let(MetroStartData::projectTile)
                         ?: MetroStartData.placeholderAt(rowIndex, columnIndex)
                     startTile(tile, unit, gap, state, cols = cols, rows = 2)

@@ -51,6 +51,13 @@ object MetroStartData {
         caption = "项目",
     )
 
+    /*
+     * 下面这四个都是应用里真实存在的页面，因此放在原来占位图块的位置上。
+     *
+     * 它们此前只以 1x1 的迷你图块出现过：最小块不显示文字，只剩一个图标，
+     * 既看不出是什么、也点不准。现在统一按 2x2 摆放，名字与图标都能看清。
+     */
+
     val editor = MetroStartTile(
         label = "编辑器",
         action = MetroStartAction.OpenPage(MetroPage.Editor),

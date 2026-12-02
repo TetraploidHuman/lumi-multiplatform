@@ -1,6 +1,7 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -112,7 +113,63 @@ fun MetroversalScreen(
             }
 
             BlockingToast(state.toastText)
+
+            // 对话框统一挂在最外层：它们是覆盖层，必须铺满整个窗口
+            // （含左侧导航面板），不能只盖住右侧内容区。
+            MetroDialogHost(state)
         }
+    }
+}
+
+/**
+ * 全屏对话框宿主。
+ *
+ * 所有对话框都在这里按状态渲染。放在根 `Box` 最上层，因此能盖住导航面板、
+ * 标题栏与内容区；页面内部不再各自渲染对话框，否则会被页面的
+ * `clipToBounds` 裁掉，遮罩只能覆盖半个窗口。
+ *
+ * 每个对话框都套一层 [AnimatedVisibility]：关闭时状态会立刻变 false，
+ * 但组件先播完淡出再卸载，用户看到的是「收回」而不是硬消失。
+ */
+@Composable
+private fun MetroDialogHost(state: MetroState) {
+    // 遮罩与面板共用一套时长，看起来像一次整体的弹出／收回。
+    // **缩放只作用在面板上**：全屏遮罩如果一起缩放，边缘会露出一圈没被压暗的界面。
+    val enter = fadeIn(tween(150))
+    val exit = fadeOut(tween(110))
+
+    AnimatedVisibility(state.newProjectOpen, enter = enter, exit = exit) {
+        NewProjectDialog(state)
+    }
+    AnimatedVisibility(state.renamingProject != null, enter = enter, exit = exit) {
+        RenameProjectDialog(state)
+    }
+    AnimatedVisibility(state.importOpen, enter = enter, exit = exit) {
+        ImportProjectDialog(state)
+    }
+    AnimatedVisibility(
+        state.pendingDelete is PendingDelete.Project,
+        enter = enter,
+        exit = exit,
+    ) {
+        ProjectDeleteConfirmDialog(state)
+    }
+
+    AnimatedVisibility(state.newFileOpen, enter = enter, exit = exit) {
+        NewFileDialog(state)
+    }
+    AnimatedVisibility(state.renamingFile != null, enter = enter, exit = exit) {
+        RenameFileDialog(state)
+    }
+    AnimatedVisibility(state.exportText != null, enter = enter, exit = exit) {
+        ExportProjectDialog(state)
+    }
+    AnimatedVisibility(
+        state.pendingDelete is PendingDelete.File,
+        enter = enter,
+        exit = exit,
+    ) {
+        FileDeleteConfirmDialog(state)
     }
 }
 
@@ -220,20 +277,6 @@ private fun ProjectListPage(state: MetroState) {
             }
         }
     }
-
-    if (state.newProjectOpen) {
-        NewProjectDialog(state)
-    }
-
-    if (state.renamingProject != null) {
-        RenameProjectDialog(state)
-    }
-
-    if (state.importOpen) {
-        ImportProjectDialog(state)
-    }
-
-    ProjectDeleteConfirmDialog(state)
 }
 
 /** 项目页的删除确认；与编辑器里的文件删除共用同一个待确认状态。 */

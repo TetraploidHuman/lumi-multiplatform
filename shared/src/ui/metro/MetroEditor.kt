@@ -141,20 +141,6 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
             )
         }
     }
-
-    if (state.newFileOpen) {
-        NewFileDialog(state)
-    }
-
-    if (state.renamingFile != null) {
-        RenameFileDialog(state)
-    }
-
-    if (state.exportText != null) {
-        ExportProjectDialog(state)
-    }
-
-    DeleteConfirmDialog(state)
 }
 
 /**
@@ -164,7 +150,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
  * 这里只负责把名字和后果说清楚。
  */
 @Composable
-private fun DeleteConfirmDialog(state: MetroState) {
+internal fun FileDeleteConfirmDialog(state: MetroState) {
     val pending = state.pendingDelete ?: return
     val label = when (pending) {
         is PendingDelete.Project -> "项目「${pending.name}」"
@@ -193,7 +179,7 @@ private fun DeleteConfirmDialog(state: MetroState) {
  * 尤其在没有剪贴板权限的浏览器里，显示文本是唯一可行的兜底。
  */
 @Composable
-private fun ExportProjectDialog(state: MetroState) {
+internal fun ExportProjectDialog(state: MetroState) {
     val text = state.exportText ?: return
 
     MetroDialog(
@@ -229,7 +215,7 @@ private fun ExportProjectDialog(state: MetroState) {
  * 与新建文件同一套组件与校验：名字为空或与别的文件重名时「重命名」不可点。
  */
 @Composable
-private fun RenameFileDialog(state: MetroState) {
+internal fun RenameFileDialog(state: MetroState) {
     MetroDialog(
         title = "重命名文件",
         confirmLabel = "重命名",
@@ -379,7 +365,7 @@ private fun FindActionButton(label: String, enabled: Boolean, onClick: () -> Uni
  * 下方一行说明原因。
  */
 @Composable
-private fun NewFileDialog(state: MetroState) {
+internal fun NewFileDialog(state: MetroState) {
     MetroDialog(
         title = "新建文件",
         confirmLabel = "创建",

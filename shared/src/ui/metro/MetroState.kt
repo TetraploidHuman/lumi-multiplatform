@@ -68,6 +68,7 @@ class MetroState(
     fun openPage(next: MetroPage) {
         if (next == page) return
         history += next
+        dismissAllDialogs()
     }
 
     /** 返回上一个页面；已在栈底时说明原因。 */
@@ -618,6 +619,22 @@ class MetroState(
 
     fun dismissExportDialog() {
         exportText = null
+    }
+
+    /**
+     * 关掉所有对话框。
+     *
+     * 对话框现在由全屏宿主统一渲染（见 `MetroDialogHost`），不会再随页面一起
+     * 卸载。切页时必须主动清掉，否则上一页的「新建文件」会浮在新页面上。
+     */
+    fun dismissAllDialogs() {
+        newProjectOpen = false
+        newFileOpen = false
+        renamingProject = null
+        renamingFile = null
+        importOpen = false
+        exportText = null
+        pendingDelete = null
     }
 
     /** 把导出文本复制到剪贴板并关闭对话框。 */
