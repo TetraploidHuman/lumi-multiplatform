@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.LumiTheme
 import org.tetraploid.lumimultiplatform.ui.metro.MetroStartScreen
 import org.tetraploid.lumimultiplatform.ui.metro.MetroWallpaper
@@ -42,10 +43,16 @@ fun App() {
         themeMode = state.themeMode,
         accent = state.accentColor,
         editor = state.editorMetrics,
+        language = state.language,
     ) {        // 原生亚克力染色不跟随界面，主题变化后要主动重铺一次。
         // 先读组合局部量再交给副作用：SideEffect 的 lambda 不是组合函数。
         val isDark = LocalLumiColors.current.isDark
         SideEffect { updateBackdropTheme(isDark) }
+
+        // 状态层产生的提示（「已创建 xxx」）用的也是界面语言，
+        // 但它不是组合函数、拿不到 CompositionLocal，因此在这里同步一份。
+        val strings = LocalLumiStrings.current
+        SideEffect { state.useStrings(strings) }
 
         CompositionLocalProvider(LocalNavigate provides navigate) {
             AnimatedContent(
@@ -60,7 +67,7 @@ fun App() {
                     )
                     is LumiDestination.Files -> MetroversalScreen(
                         wallpaper = MetroWallpaper.default,
-                        initialNav = current.navLabel,
+                        initialNav = current.navPage,
                         state = state,
                     )
                 }

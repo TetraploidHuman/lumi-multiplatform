@@ -13,14 +13,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.systemPrefersChinese
 
 /**
  * 主题模式：跟随系统，或强制深/浅。
+ *
+ * 显示名由 [LumiStrings] 提供，而不是挂在这个枚举上：
+ * 枚举属于设计层，不该知道界面当前用哪种语言。
  */
-enum class LumiThemeMode(val label: String) {
-    System("跟随系统"),
-    Light("明亮"),
-    Dark("暗黑"),
+enum class LumiThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
+/** 某个主题模式在当前界面语言下的显示名。 */
+fun LumiThemeMode.label(s: LumiStrings): String = when (this) {
+    LumiThemeMode.System -> s.themeSystem
+    LumiThemeMode.Light -> s.themeLight
+    LumiThemeMode.Dark -> s.themeDark
 }
 
 /**
@@ -33,6 +44,8 @@ fun LumiTheme(
     accent: LumiAccents.Bucket = LumiAccents.Default,
     /** 编辑器偏好：缩进宽度与是否自动折行。 */
     editor: LumiEditorMetrics = LumiEditorMetrics(),
+    /** 界面语言；`System` 会按平台给出的系统语言解析。 */
+    language: LumiLanguage = LumiLanguage.System,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -83,6 +96,7 @@ fun LumiTheme(
         LocalLumiTypography provides typography,
         LocalLumiDimens provides dimens,
         LocalLumiEditorMetrics provides editor,
+        LocalLumiStrings provides stringsFor(language.resolve(systemPrefersChinese())),
         LocalTextSelectionColors provides selectionColors,
     ) {
         MaterialTheme(

@@ -1,5 +1,7 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import org.tetraploid.lumimultiplatform.ui.design.LumiStrings
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.tetraploid.lumimultiplatform.currentTimeMillis
@@ -232,7 +234,7 @@ object MetroData {
         val page: MetroPage,
         val icon: ImageVector,
     ) {
-        val label: String get() = page.title
+        fun label(s: LumiStrings): String = page.title(s)
     }
 
     /** 侧栏里按顺序排列的页面；「设置」不在此列，它被钉在面板最下方。 */

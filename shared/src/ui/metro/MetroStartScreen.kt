@@ -1,4 +1,4 @@
-﻿package org.tetraploid.lumimultiplatform.ui.metro
+package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
 import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 
@@ -40,6 +41,7 @@ fun MetroStartScreen(
     state: MetroState,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalLumiStrings.current
     Box(modifier.fillMaxSize()) {
         MetroWallpaperBackground(wallpaper)
 
@@ -53,7 +55,7 @@ fun MetroStartScreen(
             // 和文件浏览器共用同一条标题栏，切换页面时按钮因此不会跳位。
             MetroCaptionBar()
             StartContent(
-                groupTitles = listOf("功能", "项目"),
+                groupTitles = listOf(s.startGroupFeatures, s.startGroupProjects),
                 projects = state.projectCards,
                 state = state,
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -318,17 +320,17 @@ private fun startTile(
         when (val action = tile.action) {
             // 图块与侧栏条目是同一个目标，因此直接跳到那一页，
             // 而不是先把用户送回文件浏览器再让他自己点。
-            is MetroStartAction.OpenPage -> navigate(LumiDestination.Files(action.page.title))
+            is MetroStartAction.OpenPage -> navigate(LumiDestination.Files(action.page))
             is MetroStartAction.OpenProject -> {
                 // 顺序很关键：先让状态层打开项目（它会把当前页切到编辑器），
                 // 再切到文件浏览器。反之，`navigate` 会带上 `initialNav`，
                 // `MetroversalScreen` 随即用 `openPage(项目)` 把页面拉回项目列表，
                 // 用户看到的就是「点了却进不去」。
                 if (state.openProjectByName(action.name)) {
-                    navigate(LumiDestination.Files(MetroPage.Editor.title))
+                    navigate(LumiDestination.Files(MetroPage.Editor))
                 } else {
                     // 项目已被改名或删除：退回项目页，至少让用户看到现有的项目。
-                    navigate(LumiDestination.Files(MetroPage.Projects.title))
+                    navigate(LumiDestination.Files(MetroPage.Projects))
                 }
             }
             MetroStartAction.Placeholder -> Unit
@@ -350,15 +352,16 @@ private fun startTile(
  */
 @Composable
 private fun FeatureTiles(unit: Dp, gap: Dp, state: MetroState) {
+    val s = LocalLumiStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         TileRow(gap) {
-            startTile(MetroStartData.projects, unit, gap, state, cols = 4, rows = 2)
-            startTile(MetroStartData.files, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.projects(s), unit, gap, state, cols = 4, rows = 2)
+            startTile(MetroStartData.files(s), unit, gap, state, cols = 2, rows = 2)
         }
         TileRow(gap) {
-            startTile(MetroStartData.editor, unit, gap, state, cols = 2, rows = 2)
-            startTile(MetroStartData.settings, unit, gap, state, cols = 2, rows = 2)
-            startTile(MetroStartData.about, unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.editor(s), unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.settings(s), unit, gap, state, cols = 2, rows = 2)
+            startTile(MetroStartData.about(s), unit, gap, state, cols = 2, rows = 2)
         }
     }
 }
@@ -378,6 +381,7 @@ private fun ProjectTiles(
     gap: Dp,
     state: MetroState,
 ) {
+    val s = LocalLumiStrings.current
     val slots = projects.take(MAX_PROJECT_TILES)
     // 至少铺满两行，与第一组的高度对齐。
     val rows = maxOf(2, (slots.size + 1) / 2)
@@ -391,7 +395,7 @@ private fun ProjectTiles(
                     val isWide = (columnIndex == 0) == wideOnLeft
                     val cols = if (isWide) 4 else 2
                     val tile = project?.let(MetroStartData::projectTile)
-                        ?: MetroStartData.placeholderAt(rowIndex, columnIndex)
+                        ?: MetroStartData.placeholderAt(rowIndex, columnIndex, s)
                     startTile(tile, unit, gap, state, cols = cols, rows = 2)
                 }
             }

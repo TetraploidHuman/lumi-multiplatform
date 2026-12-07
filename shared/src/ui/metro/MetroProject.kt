@@ -1,5 +1,7 @@
 package org.tetraploid.lumimultiplatform.ui.metro
 
+import org.tetraploid.lumimultiplatform.ui.design.LumiStrings
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +51,7 @@ class MetroProject(
     val fileCount: Int get() = files.size
 
     /** 卡片上显示的时间：「刚刚」「3 小时前」「昨天」… */
-    val updatedLabel: String get() = relativeTimeLabel(updatedAt)
+    fun updatedLabel(s: LumiStrings): String = relativeTimeLabel(updatedAt, s)
 }
 
 /**
@@ -82,20 +84,24 @@ fun colorFromArgbLong(value: Long): Color {
  * 只做「最近多久」这一档就够了：项目卡片不是提交历史，
  * 用户只需要一个大致的新旧感。超过一周直接给日期，避免「12 天前」这种没人算得清的说法。
  */
-fun relativeTimeLabel(updatedAt: Long, now: Long = currentTimeMillis()): String {
+fun relativeTimeLabel(
+    updatedAt: Long,
+    s: LumiStrings,
+    now: Long = currentTimeMillis(),
+): String {
     val elapsed = (now - updatedAt).coerceAtLeast(0)
-    val minutes = elapsed / 60_000
+    val minutes = (elapsed / 60_000).toInt()
     val hours = minutes / 60
     val days = hours / 24
     return when {
-        minutes < 1 -> "刚刚"
-        minutes < 60 -> "$minutes 分钟前"
-        hours < 24 -> "$hours 小时前"
-        days == 1L -> "昨天"
-        days < 7 -> "$days 天前"
+        minutes < 1 -> s.justNow
+        minutes < 60 -> s.minutesAgo(minutes)
+        hours < 24 -> s.hoursAgo(hours)
+        days == 1 -> s.yesterday
+        days < 7 -> s.daysAgo(days)
         else -> {
             val date = localDateLabel(updatedAt)
-            date ?: "$days 天前"
+            date ?: s.daysAgo(days)
         }
     }
 }

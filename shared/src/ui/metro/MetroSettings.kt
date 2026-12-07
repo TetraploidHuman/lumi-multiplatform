@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,9 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
+import org.tetraploid.lumimultiplatform.ui.design.LumiLanguage
+import org.tetraploid.lumimultiplatform.ui.design.LumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
+import org.tetraploid.lumimultiplatform.ui.design.label
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 
 /**
@@ -40,22 +45,48 @@ import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
  */
 @Composable
 fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
+    val s = LocalLumiStrings.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, top = 16.dp),
     ) {
-        Text("Settings", style = Metro.StartGroupTitle)
+        Text(s.pageSettings, style = Metro.StartGroupTitle)
         Spacer(Modifier.height(4.dp))
         Text(
-            "外观与浏览行为。改动立即生效并会保存。",
+            s.settingsIntro,
             style = Metro.BodyText.copy(color = Metro.TextMuted),
         )
         Spacer(Modifier.height(16.dp))
 
-        // 主题放在最前面：它影响下面每一行的观感，先调好再看设置更自然。
-        SettingsGroup("主题") {
+        // 语言放在最前面：它决定下面每一行的文字，先选好再看更自然。
+        SettingsGroup(s.groupLanguage) {
+            Text(s.labelLanguage, style = Metro.BodyText)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                s.labelLanguageHint,
+                style = Metro.TileLabel.copy(color = Metro.TextMuted),
+                maxLines = 1,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+            ) {
+                LanguageChoice.entries.forEach { choice ->
+                    MetroSelectableChip(
+                        label = choice.label(s),
+                        selected = state.language == choice.value,
+                        onClick = { state.updateLanguage(choice.value) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        // 主题：它影响下面每一行的观感。
+        SettingsGroup(s.groupTheme) {
             ThemeModeRows(state)
             Spacer(Modifier.height(8.dp))
             AccentRow(state)
@@ -63,22 +94,22 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(20.dp))
 
-        SettingsGroup("浏览") {
+        SettingsGroup(s.groupBrowsing) {
             MetroToggleRow(
-                label = "显示隐藏文件",
-                description = "在网格中显示以点开头的条目",
+                label = s.labelShowHiddenFiles,
+                description = s.labelShowHiddenFilesHint,
                 checked = state.showHiddenFiles,
                 onCheckedChange = state::updateShowHiddenFiles,
             )
             MetroToggleRow(
-                label = "缩略图预览",
-                description = "图片显示照片预览而不是类型图标",
+                label = s.labelThumbnails,
+                description = s.labelThumbnailsHint,
                 checked = state.thumbnailsEnabled,
                 onCheckedChange = state::updateThumbnailsEnabled,
             )
             MetroToggleRow(
-                label = "紧凑排布",
-                description = "缩小图块间距，一屏显示更多条目",
+                label = s.labelCompactSpacing,
+                description = s.labelCompactSpacingHint,
                 checked = state.compactSpacing,
                 onCheckedChange = state::updateCompactSpacing,
             )
@@ -86,28 +117,31 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(20.dp))
 
-        SettingsGroup("编辑器") {
+        SettingsGroup(s.groupEditor) {
             // 缩进宽度用三选一，而不是数字输入：2/4/8 覆盖了几乎所有习惯，
             // 而且一眼能看出当前是哪一档。
-            Text("缩进宽度", style = Metro.BodyText)
+            Text(s.labelIndentWidth, style = Metro.BodyText)
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "按 Tab 与自动缩进使用的空格数",
+                text = s.labelIndentWidthHint,
                 style = Metro.TileLabel.copy(color = Metro.TextMuted),
                 maxLines = 1,
             )
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+            ) {
                 listOf(2, 4, 8).forEach { size ->
-                    MetroSelectableRow(
-                        label = "$size 个空格",
+                    MetroSelectableChip(
+                        label = s.indentSpaces(size),
                         selected = state.tabSize == size,
                         onClick = { state.updateTabSize(size) },
                     )
                 }
             }
             MetroToggleRow(
-                label = "自动折行",
-                description = "长行折到下一行显示，而不是横向滚动",
+                label = s.labelAutoWrap,
+                description = s.labelAutoWrapHint,
                 checked = state.softWrap,
                 onCheckedChange = state::updateSoftWrap,
             )
@@ -115,14 +149,35 @@ fun MetroSettingsPane(state: MetroState, modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(20.dp))
 
-        SettingsGroup("操作") {
+        SettingsGroup(s.groupActions) {
             MetroToggleRow(
-                label = "删除前确认",
-                description = "删除项目或文件时先弹出确认",
+                label = s.labelConfirmDelete,
+                description = s.labelConfirmDeleteHint,
                 checked = state.confirmDelete,
                 onCheckedChange = state::updateConfirmDelete,
             )
         }
+    }
+}
+
+/**
+ * 设置页里的语言三选一。
+ *
+ * 用一个小的枚举包装而不是直接遍历 [LumiLanguage]：`System` 的显示名
+ * 随语言变化（中文界面写「跟随系统」、英文界面写 "System"），
+ * 而枚举本身不该知道文案。
+ */
+internal enum class LanguageChoice(val value: LumiLanguage) {
+    System(LumiLanguage.System),
+    Chinese(LumiLanguage.Chinese),
+    English(LumiLanguage.English),
+    ;
+
+    /** 在当前界面语言下的显示名。 */
+    fun label(s: LumiStrings): String = when (this) {
+        System -> s.languageSystem
+        Chinese -> "中文"
+        English -> "English"
     }
 }
 
@@ -146,9 +201,10 @@ private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
  */
 @Composable
 private fun ThemeModeRows(state: MetroState) {
+    val s = LocalLumiStrings.current
     LumiThemeMode.entries.forEach { mode ->
         MetroSelectableRow(
-            label = mode.label,
+            label = mode.label(s),
             selected = state.themeMode == mode,
             onClick = { state.updateThemeMode(mode) },
         )
@@ -158,15 +214,16 @@ private fun ThemeModeRows(state: MetroState) {
 /** 强调色选择：一行色块，每块显示当前主题下的实际取值。当前色带一圈描边。 */
 @Composable
 private fun AccentRow(state: MetroState) {
+    val s = LocalLumiStrings.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("强调色", style = Metro.BodyText)
+            Text(s.labelAccent, style = Metro.BodyText)
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "选中项、开关与项目磁贴的颜色",
+                text = s.labelAccentHint,
                 style = Metro.TileLabel.copy(color = Metro.TextMuted),
                 maxLines = 1,
             )
@@ -235,6 +292,32 @@ internal fun MetroSelectableRow(
         ) {
             Text(label, style = Metro.BodyText.copy(color = labelColor))
         }
+    }
+}
+
+/**
+ * 横排的单选项。
+ *
+ * 与 [MetroSelectableRow] 的区别是**不占满整行**：只按文字宽度排开，
+ * 因此几个选项可以并排放在同一行里（语言、缩进宽度都用它）。
+ * 整行的版本用于「一项一行」的情况（主题三选一）。
+ */
+@Composable
+internal fun MetroSelectableChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    // 先取色：content 与 background 的 lambda 都不在组合作用域内。
+    val fill = Metro.NavSelected
+    val labelColor = if (selected) Metro.OnAccent else Metro.TextPrimary
+    MetroCell(
+        modifier = Modifier.height(34.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        background = { if (selected) fill else Color.Transparent },
+        onClick = onClick,
+    ) {
+        Text(label, style = Metro.BodyText.copy(color = labelColor))
     }
 }
 

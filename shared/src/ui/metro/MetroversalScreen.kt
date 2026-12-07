@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.imageResource
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
 import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
 
@@ -66,14 +67,12 @@ fun MetroversalScreenPreview() {
 fun MetroversalScreen(
     wallpaper: MetroWallpaper,
     state: MetroState,
-    initialNav: String? = null,
+    initialNav: MetroPage? = null,
 ) {
 
-    // 从开始屏幕的图块进入时，跳到指定的侧栏条目。
+    // 从开始屏幕的图块进入时，跳到指定的页面。
     LaunchedEffect(initialNav) {
-        initialNav?.let { label ->
-            MetroPage.entries.firstOrNull { it.title == label }?.let(state::openPage)
-        }
+        initialNav?.let(state::openPage)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -213,10 +212,11 @@ private fun PageContent(state: MetroState) {
  */
 @Composable
 private fun ProjectListPage(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroPageScaffold(
-        title = MetroPage.Projects.title,
+        title = MetroPage.Projects.title(s),
         // 标题右侧显示当前排序方式：切换是循环的，写出来才知道现在按什么排。
-        subtitle = state.projectSort.label,
+        subtitle = state.projectSort.label(s),
         buttons = listOf(
             MetroBarButton(MetroIcons.Plus, 15.dp, onClick = state::openNewProjectDialog),
             MetroBarButton(
@@ -248,7 +248,7 @@ private fun ProjectListPage(state: MetroState) {
                 MetroTextField(
                     value = state.projectQuery,
                     onValueChange = state::updateProjectQuery,
-                    placeholder = "搜索项目名或说明",
+                    placeholder = s.searchProjectsHint,
                 )
             }
         }
@@ -260,9 +260,9 @@ private fun ProjectListPage(state: MetroState) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = if (state.projectQuery.isBlank()) {
-                            "还没有项目。点右上角的加号新建一个。"
+                            s.noProjectsYet
                         } else {
-                            "没有匹配「${state.projectQuery}」的项目。"
+                            s.noProjectMatches(state.projectQuery)
                         },
                         style = Metro.BodyText.copy(color = Metro.TextMuted),
                     )
@@ -282,17 +282,18 @@ private fun ProjectListPage(state: MetroState) {
 /** 项目页的删除确认；与编辑器里的文件删除共用同一个待确认状态。 */
 @Composable
 private fun ProjectDeleteConfirmDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     val pending = state.pendingDelete as? PendingDelete.Project ?: return
     MetroDialog(
-        title = "删除确认",
-        confirmLabel = "删除",
+        title = s.deleteConfirmTitle,
+        confirmLabel = s.delete,
         onConfirm = state::confirmPendingDelete,
         onDismiss = state::dismissPendingDelete,
     ) {
-        Text("确定要删除项目「${pending.name}」吗？", style = Metro.BodyText)
+        Text(s.deleteConfirmQuestion(pending.name), style = Metro.BodyText)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "项目里的所有文件都会一起删除，此操作不可撤销。",
+            text = s.deleteProjectNote,
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
     }
@@ -301,24 +302,25 @@ private fun ProjectDeleteConfirmDialog(state: MetroState) {
 /** 重命名项目的对话框。 */
 @Composable
 private fun RenameProjectDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroDialog(
-        title = "重命名项目",
-        confirmLabel = "重命名",
+        title = s.renameProjectTitle,
+        confirmLabel = s.rename,
         onConfirm = state::confirmRenameProject,
         onDismiss = state::dismissRenameProjectDialog,
         confirmEnabled = state.canRenameProject,
     ) {
-        Text("项目名称", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Text(s.labelProjectName, style = Metro.BodyText.copy(color = Metro.TextSecondary))
         Spacer(Modifier.height(6.dp))
         MetroTextField(
             value = state.renameProjectDraft,
             onValueChange = state::updateRenameProjectDraft,
-            placeholder = "例如 demo",
+            placeholder = s.placeholderProjectNameShort,
             onSubmit = state::confirmRenameProject,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "项目里的文件会一起保留。",
+            text = s.renameProjectHint,
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
     }
@@ -332,14 +334,15 @@ private fun RenameProjectDialog(state: MetroState) {
  */
 @Composable
 private fun ImportProjectDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroDialog(
-        title = "导入项目",
-        confirmLabel = "导入",
+        title = s.importProjectTitle,
+        confirmLabel = s.importLabel,
         onConfirm = state::confirmImport,
         onDismiss = state::dismissImportDialog,
         confirmEnabled = state.importText.isNotBlank(),
     ) {
-        Text("粘贴导出的项目文本", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Text(s.importProjectHint, style = Metro.BodyText.copy(color = Metro.TextSecondary))
         Spacer(Modifier.height(6.dp))
         MetroTextArea(
             value = state.importText,
@@ -348,7 +351,7 @@ private fun ImportProjectDialog(state: MetroState) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = state.importError ?: "重名时会自动加上序号，不会覆盖已有项目。",
+            text = state.importError ?: s.importConflictHint,
             style = Metro.TileLabel.copy(
                 color = if (state.importError != null) Metro.ErrorText else Metro.TextMuted,
             ),
@@ -359,23 +362,24 @@ private fun ImportProjectDialog(state: MetroState) {
 /** 新建项目的对话框：填名字，回车或确认创建。 */
 @Composable
 private fun NewProjectDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroDialog(
-        title = "新建项目",
-        confirmLabel = "创建",
+        title = s.newProjectTitle,
+        confirmLabel = s.create,
         onConfirm = state::confirmNewProject,
         onDismiss = state::dismissNewProjectDialog,
         confirmEnabled = state.canCreateProject,
     ) {
-        Text("项目名称", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Text(s.labelProjectName, style = Metro.BodyText.copy(color = Metro.TextSecondary))
         Spacer(Modifier.height(6.dp))
         MetroTextField(
             value = state.newProjectName,
             onValueChange = state::updateNewProjectName,
-            placeholder = "例如 lumi-samples",
+            placeholder = s.placeholderProjectName,
             onSubmit = state::confirmNewProject,
         )
         Spacer(Modifier.height(14.dp))
-        Text("模板", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Text(s.labelTemplate, style = Metro.BodyText.copy(color = Metro.TextSecondary))
         Spacer(Modifier.height(6.dp))
         // 三个模板各占一行：名字与一句说明并排，选中的一行用强调色底。
         MetroData.ProjectTemplate.entries.forEach { template ->
@@ -388,7 +392,7 @@ private fun NewProjectDialog(state: MetroState) {
         Spacer(Modifier.height(8.dp))
         Text(
             text = if (state.newProjectName.isNotBlank() && !state.canCreateProject) {
-                "已经有同名项目。"
+                s.projectNameTaken
             } else {
                 state.newProjectTemplate.description
             },
@@ -404,8 +408,9 @@ private fun NewProjectDialog(state: MetroState) {
  */
 @Composable
 private fun StartMenuPage(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroPageScaffold(
-        title = MetroPage.StartMenu.title,
+        title = MetroPage.StartMenu.title(s),
         buttons = listOf(
             // 只保留真正有行为的按钮；「高效工作」「浏览」没有后端，
             // 与其留一个点了只弹提示的图标，不如不显示。
@@ -418,10 +423,10 @@ private fun StartMenuPage(state: MetroState) {
                 .fillMaxWidth()
                 .padding(start = 24.dp, top = 16.dp, end = 24.dp),
         ) {
-            Text("开始屏幕", style = Metro.StartGroupTitle)
+            Text(s.startMenuPreviewTitle, style = Metro.StartGroupTitle)
             Spacer(Modifier.height(6.dp))
             Text(
-                "开始屏幕是应用的入口，右侧的图块布局在这里预览。",
+                s.startMenuPreviewHint,
                 style = Metro.BodyText.copy(color = Metro.TextMuted),
             )
         }
@@ -435,8 +440,9 @@ private fun StartMenuPage(state: MetroState) {
  */
 @Composable
 private fun AboutPage(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroPageScaffold(
-        title = MetroPage.About.title,
+        title = MetroPage.About.title(s),
         buttons = listOf(
             // 文档、仓库、反馈都需要外部链接或网络，当前没有接入，
             // 因此这一页不放按钮，只把信息陈列出来。
@@ -450,11 +456,10 @@ private fun AboutPage(state: MetroState) {
         ) {
             Text("Lumi Multiplatform", style = Metro.StartGroupTitle)
             Spacer(Modifier.height(6.dp))
-            Text("版本 0.1 · Compose Multiplatform", style = Metro.BodyText.copy(color = Metro.TextMuted))
+            Text(s.aboutVersion, style = Metro.BodyText.copy(color = Metro.TextMuted))
             Spacer(Modifier.height(14.dp))
             Text(
-                "一个用 Kotlin 与 Compose 复刻的 Windows 10 Mobile 风格界面，" +
-                    "包含开始屏幕、文件浏览器与 Lumi 语言编辑器。",
+                s.aboutDescription,
                 style = Metro.BodyText.copy(color = Metro.TextSecondary),
             )
         }
@@ -468,8 +473,9 @@ private fun AboutPage(state: MetroState) {
  */
 @Composable
 private fun SettingsPage(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroPageScaffold(
-        title = MetroPage.Settings.title,
+        title = MetroPage.Settings.title(s),
         buttons = listOf(
             MetroBarButton(
                 icon = MetroIcons.Refresh,
@@ -491,6 +497,7 @@ private fun AcrylicNavPanel(
     width: Dp,
     collapse: Float,
 ) {
+    val s = LocalLumiStrings.current
     // 系统画出亚克力时面板让出背景，模糊才透得出来；同时垫一层 alpha 1 的底，
     // 否则分层窗口里这块区域会点击穿透。其它平台面板自己对壁纸做一次模糊。
     Box(
@@ -516,7 +523,7 @@ private fun AcrylicNavPanel(
 
             MetroData.navItems.forEach { item ->
                 MetroNavRow(
-                    label = item.label,
+                    label = item.label(s),
                     icon = item.icon,
                     selected = state.page == item.page,
                     collapse = collapse,
@@ -528,7 +535,7 @@ private fun AcrylicNavPanel(
             // 条目本身贴住面板底边，因此不再留尾部间距。
             Spacer(Modifier.weight(1f))
             MetroNavRow(
-                label = MetroData.pinnedNav.label,
+                label = MetroData.pinnedNav.label(s),
                 icon = MetroData.pinnedNav.icon,
                 selected = state.page == MetroData.pinnedNav.page,
                 collapse = collapse,

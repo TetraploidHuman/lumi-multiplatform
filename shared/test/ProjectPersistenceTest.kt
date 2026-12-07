@@ -2,6 +2,8 @@ package org.tetraploid.lumimultiplatform.ui.metro
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.tetraploid.lumimultiplatform.ui.design.LumiLanguage
+import org.tetraploid.lumimultiplatform.ui.design.stringsFor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -246,26 +248,47 @@ class RelativeTimeTest {
     private val hour = 60 * minute
     private val day = 24 * hour
 
+    private val chinese = stringsFor(LumiLanguage.Chinese)
+    private val english = stringsFor(LumiLanguage.English)
+
     @Test
     fun justNowForAFreshProject() {
-        assertEquals("刚刚", relativeTimeLabel(0, now = 30_000))
+        assertEquals("刚刚", relativeTimeLabel(0, chinese, now = 30_000))
+        assertEquals("just now", relativeTimeLabel(0, english, now = 30_000))
     }
 
     @Test
     fun minutesAndHours() {
-        assertEquals("5 分钟前", relativeTimeLabel(0, now = 5 * minute))
-        assertEquals("3 小时前", relativeTimeLabel(0, now = 3 * hour))
+        assertEquals("5 分钟前", relativeTimeLabel(0, chinese, now = 5 * minute))
+        assertEquals("3 小时前", relativeTimeLabel(0, chinese, now = 3 * hour))
+        assertEquals("5 minutes ago", relativeTimeLabel(0, english, now = 5 * minute))
+        // 英文的单复数也要对：1 分钟不是 "1 minutes"。
+        assertEquals("1 minute ago", relativeTimeLabel(0, english, now = minute))
     }
 
     @Test
     fun yesterdayAndDays() {
-        assertEquals("昨天", relativeTimeLabel(0, now = day + hour))
-        assertEquals("3 天前", relativeTimeLabel(0, now = 3 * day))
+        assertEquals("昨天", relativeTimeLabel(0, chinese, now = day + hour))
+        assertEquals("3 天前", relativeTimeLabel(0, chinese, now = 3 * day))
+        assertEquals("yesterday", relativeTimeLabel(0, english, now = day + hour))
+        assertEquals("3 days ago", relativeTimeLabel(0, english, now = 3 * day))
     }
 
     @Test
     fun aFutureTimestampDoesNotProduceNegativeText() {
         // 时钟回拨或时区问题都可能产生「未来」的时间戳，文案不能变成负号。
-        assertEquals("刚刚", relativeTimeLabel(day, now = 0))
+        assertEquals("刚刚", relativeTimeLabel(day, chinese, now = 0))
+        assertEquals("just now", relativeTimeLabel(day, english, now = 0))
+    }
+
+    @Test
+    fun 两套文案都没有漏掉词条() {
+        // 接口方法必须由两个实现都覆盖，这条只是防止有人加了词条却只改一边：
+        // 万一漏了，枚举里每个页面的标题都会退化成空串。
+        for (page in MetroPage.entries) {
+            for (s in listOf(chinese, english)) {
+                assertTrue(page.title(s).isNotBlank(), "页面 $page 的标题不能为空")
+            }
+        }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.LumiContrast
 import org.tetraploid.lumimultiplatform.ui.design.animateLumiColorAsState
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
@@ -141,7 +142,7 @@ fun ProjectTile(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = project.updatedLabel,
+                    text = project.updatedLabel(LocalLumiStrings.current),
                     style = Metro.TileMeta.copy(color = LumiContrast.faded(onTile, tileFill, 0.18f)),
                     maxLines = 1,
                 )

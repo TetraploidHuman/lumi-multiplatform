@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.lumi.LumiIssue
 import org.tetraploid.lumimultiplatform.lumi.LumiSeverity
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
@@ -49,6 +50,7 @@ import org.tetraploid.lumimultiplatform.ui.icons.LumiIcons
  */
 @Composable
 fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
+    val s = LocalLumiStrings.current
     val project = state.recentProject
     val files = state.projectFiles
     val active = state.activeFile
@@ -56,7 +58,7 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
     // 编辑器的命令面是「编辑当前文件」：新建、保存、运行，以及跳转搜索。
     // 正在编辑哪个项目写在标题右侧，标签条因此只留文件名。
     MetroPageScaffold(
-        title = MetroPage.Editor.title,
+        title = MetroPage.Editor.title(LocalLumiStrings.current),
         subtitle = project?.name,
         modifier = modifier,
         buttons = listOf(
@@ -151,22 +153,23 @@ fun MetroEditorPane(state: MetroState, modifier: Modifier = Modifier) {
  */
 @Composable
 internal fun FileDeleteConfirmDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     val pending = state.pendingDelete ?: return
     val label = when (pending) {
-        is PendingDelete.Project -> "项目「${pending.name}」"
-        is PendingDelete.File -> "文件「${pending.name}」"
+        is PendingDelete.Project -> s.deleteTargetProject(pending.name)
+        is PendingDelete.File -> s.deleteTargetFile(pending.name)
     }
 
     MetroDialog(
-        title = "删除确认",
-        confirmLabel = "删除",
+        title = s.deleteConfirmTitle,
+        confirmLabel = s.delete,
         onConfirm = state::confirmPendingDelete,
         onDismiss = state::dismissPendingDelete,
     ) {
-        Text("确定要删除$label 吗？", style = Metro.BodyText)
+        Text(s.deleteConfirmQuestion(label), style = Metro.BodyText)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "此操作不可撤销。可以在设置页关闭「删除前确认」。",
+            text = s.deleteIrreversible,
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
     }
@@ -180,16 +183,17 @@ internal fun FileDeleteConfirmDialog(state: MetroState) {
  */
 @Composable
 internal fun ExportProjectDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     val text = state.exportText ?: return
 
     MetroDialog(
-        title = "导出项目",
-        confirmLabel = "复制",
+        title = s.exportProjectTitle,
+        confirmLabel = s.copy,
         onConfirm = { state.copyExportToClipboard() },
         onDismiss = state::dismissExportDialog,
     ) {
         Text(
-            text = "复制下面的文本即可分享这个项目。",
+            text = s.exportProjectHint,
             style = Metro.BodyText.copy(color = Metro.TextSecondary),
         )
         Spacer(Modifier.height(8.dp))
@@ -216,24 +220,25 @@ internal fun ExportProjectDialog(state: MetroState) {
  */
 @Composable
 internal fun RenameFileDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroDialog(
-        title = "重命名文件",
-        confirmLabel = "重命名",
+        title = s.renameFileTitle,
+        confirmLabel = s.rename,
         onConfirm = state::confirmRenameFile,
         onDismiss = state::dismissRenameFileDialog,
         confirmEnabled = state.canRenameFile,
     ) {
-        Text("文件名", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Text(s.labelFileName, style = Metro.BodyText.copy(color = Metro.TextSecondary))
         Spacer(Modifier.height(6.dp))
         MetroTextField(
             value = state.renameFileDraft,
             onValueChange = state::updateRenameFileDraft,
-            placeholder = "例如 main.lumi",
+            placeholder = s.placeholderFileName,
             onSubmit = state::confirmRenameFile,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "改名不会影响文件内容。",
+            text = s.renameFileHint,
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
     }
@@ -248,6 +253,7 @@ internal fun RenameFileDialog(state: MetroState) {
  */
 @Composable
 private fun FindBar(state: MetroState) {
+    val s = LocalLumiStrings.current
     val colors = LocalLumiColors.current
     val matches = state.findMatches
     val current = if (state.findIndex in matches.indices) state.findIndex + 1 else 0
@@ -263,7 +269,7 @@ private fun FindBar(state: MetroState) {
                 MetroTextField(
                     value = state.findQuery,
                     onValueChange = state::updateFindQuery,
-                    placeholder = "查找",
+                    placeholder = s.findPlaceholder,
                     onSubmit = { state.findNext() },
                 )
             }
@@ -272,7 +278,7 @@ private fun FindBar(state: MetroState) {
             Text(
                 text = when {
                     state.findQuery.isEmpty() -> ""
-                    matches.isEmpty() -> "无结果"
+                    matches.isEmpty() -> s.noResults
                     else -> "$current / ${matches.size}"
                 },
                 style = Metro.TileLabel.copy(color = Metro.TextMuted),
@@ -318,16 +324,16 @@ private fun FindBar(state: MetroState) {
                 MetroTextField(
                     value = state.replaceWith,
                     onValueChange = state::updateReplaceWith,
-                    placeholder = "替换为",
+                    placeholder = s.replacePlaceholder,
                     onSubmit = state::replaceCurrentMatch,
                 )
             }
             Spacer(Modifier.width(12.dp))
-            FindActionButton("替换", enabled = state.findIndex >= 0) {
+            FindActionButton(s.replaceOne, enabled = state.findIndex >= 0) {
                 state.replaceCurrentMatch()
             }
             Spacer(Modifier.width(8.dp))
-            FindActionButton("全部替换", enabled = matches.isNotEmpty()) {
+            FindActionButton(s.replaceAll, enabled = matches.isNotEmpty()) {
                 state.replaceAllMatches()
             }
         }
@@ -366,27 +372,28 @@ private fun FindActionButton(label: String, enabled: Boolean, onClick: () -> Uni
  */
 @Composable
 internal fun NewFileDialog(state: MetroState) {
+    val s = LocalLumiStrings.current
     MetroDialog(
-        title = "新建文件",
-        confirmLabel = "创建",
+        title = s.newFileTitle,
+        confirmLabel = s.create,
         onConfirm = state::confirmNewFile,
         onDismiss = state::dismissNewFileDialog,
         confirmEnabled = state.canCreateFile,
     ) {
-        Text("文件名", style = Metro.BodyText.copy(color = Metro.TextSecondary))
+        Text(s.labelFileName, style = Metro.BodyText.copy(color = Metro.TextSecondary))
         Spacer(Modifier.height(6.dp))
         MetroTextField(
             value = state.newFileName,
             onValueChange = state::updateNewFileName,
-            placeholder = "例如 main.lm",
+            placeholder = s.placeholderFileName,
             onSubmit = state::confirmNewFile,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = if (state.newFileName.isNotBlank() && !state.canCreateFile) {
-                "已经有同名文件。"
+                s.fileNameTaken
             } else {
-                "会创建一个带 main 块的最小示例。"
+                s.newFileHint
             },
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
@@ -477,20 +484,21 @@ private fun EditableSource(state: MetroState, file: MetroProjectFile) {
  */
 @Composable
 private fun EditorPanelContent(state: MetroState, file: MetroProjectFile) {
+    val s = LocalLumiStrings.current
     when (state.editorPanel) {
         EditorPanel.Source -> EditableSource(state, file)
 
         EditorPanel.SyntaxTree -> CompiledTextView(
-            title = "语法树",
+            title = s.syntaxTreeTitle,
             text = state.syntaxTree,
-            pending = "切换到这一页时解析 ${file.name}。",
+            pending = s.syntaxTreePending(file.name),
             issues = state.issues,
         )
 
         EditorPanel.Bytecode -> CompiledTextView(
-            title = "字节码",
+            title = s.panelBytecode,
             text = state.bytecode,
-            pending = "有语法或语义错误时无法生成字节码。",
+            pending = s.bytecodePending,
             issues = state.issues,
         )
     }
@@ -653,6 +661,7 @@ private fun EditorBottomBar(
     fileCount: Int,
     onSelectPanel: (EditorPanel) -> Unit,
 ) {
+    val s = LocalLumiStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -669,14 +678,14 @@ private fun EditorBottomBar(
                 background = Metro.selectedBackground(entry == panel, Metro.BarItemSelected),
                 onClick = { onSelectPanel(entry) },
             ) {
-                Text(entry.label, style = Metro.BarText, maxLines = 1)
+                Text(entry.label(s), style = Metro.BarText, maxLines = 1)
             }
         }
 
         Spacer(Modifier.weight(1f))
 
         // 右侧：光标行列、文件类型与文件数。
-        Text(cursor.label, style = Metro.BarText, maxLines = 1)
+        Text(cursor.label(s), style = Metro.BarText, maxLines = 1)
         Spacer(Modifier.width(20.dp))
         Text(
             text = file.extension.uppercase().ifEmpty { "TEXT" },
@@ -685,7 +694,7 @@ private fun EditorBottomBar(
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            text = "$fileCount 个文件",
+            text = s.fileCount(fileCount),
             style = Metro.BarText.copy(color = Metro.TextMuted),
             maxLines = 1,
         )
@@ -696,18 +705,19 @@ private fun EditorBottomBar(
 /** 没有可编辑文件时的空状态。 */
 @Composable
 private fun EditorEmptyState(project: MetroProject?, onCreateFile: () -> Unit) {
+    val s = LocalLumiStrings.current
     Column(
         Modifier
             .fillMaxSize()
             .padding(start = Metro.GridLeft, top = 16.dp, end = Metro.GridLeft),
     ) {
-        Text("编辑器", style = Metro.StartGroupTitle)
+        Text(s.pageEditor, style = Metro.StartGroupTitle)
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (project == null) {
-                "还没有打开过项目。到「项目」页选一个项目开始。"
+                s.editorNoProject
             } else {
-                "「${project.name}」里还没有可编辑的文件。"
+                s.editorProjectEmpty(project.name)
             },
             style = Metro.BodyText.copy(color = Metro.TextMuted),
         )
@@ -724,6 +734,7 @@ private fun EditorEmptyState(project: MetroProject?, onCreateFile: () -> Unit) {
 /** 空状态里的「新建文件」按钮：文字按钮，与对话框的主按钮同一语汇。 */
 @Composable
 private fun EmptyStateCreateButton(onClick: () -> Unit) {
+    val s = LocalLumiStrings.current
     val colors = LocalLumiColors.current
     val interaction = rememberInteractionState()
 
@@ -734,6 +745,6 @@ private fun EmptyStateCreateButton(onClick: () -> Unit) {
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("新建文件", style = Metro.BodyText)
+        Text(s.newFileTitle, style = Metro.BodyText)
     }
 }

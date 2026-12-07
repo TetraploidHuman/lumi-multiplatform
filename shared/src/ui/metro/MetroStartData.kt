@@ -2,6 +2,7 @@ package org.tetraploid.lumimultiplatform.ui.metro
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import org.tetraploid.lumimultiplatform.ui.design.LumiStrings
 
 /** 一个开始图块会打开什么。 */
 sealed interface MetroStartAction {
@@ -43,12 +44,15 @@ data class MetroStartTile(
 object MetroStartData {
 
     // ---- 固定入口 -------------------------------------------------------
+    //
+    // 这些图块的名字随界面语言变化，因此做成函数而不是常量：
+    // 常量会在首次访问时把当时的语言固化下来，切换语言后就再也不更新了。
 
-    val projects = MetroStartTile(
-        label = "项目",
+    fun projects(s: LumiStrings) = MetroStartTile(
+        label = s.tileProjects,
         action = MetroStartAction.OpenPage(MetroPage.Projects),
         icon = MetroIcons.Folder,
-        caption = "项目",
+        caption = s.tileProjects,
     )
 
     /*
@@ -58,32 +62,32 @@ object MetroStartData {
      * 既看不出是什么、也点不准。现在统一按 2x2 摆放，名字与图标都能看清。
      */
 
-    val editor = MetroStartTile(
-        label = "编辑器",
+    fun editor(s: LumiStrings) = MetroStartTile(
+        label = s.tileEditor,
         action = MetroStartAction.OpenPage(MetroPage.Editor),
         icon = MetroIcons.Edit,
-        caption = "编辑器",
+        caption = s.tileEditor,
     )
 
-    val startMenu = MetroStartTile(
-        label = "开始菜单",
+    fun startMenu(s: LumiStrings) = MetroStartTile(
+        label = s.tileStartMenu,
         action = MetroStartAction.OpenPage(MetroPage.StartMenu),
         icon = MetroIcons.Menu,
-        caption = "开始菜单",
+        caption = s.tileStartMenu,
     )
 
-    val settings = MetroStartTile(
-        label = "设置",
+    fun settings(s: LumiStrings) = MetroStartTile(
+        label = s.tileSettings,
         action = MetroStartAction.OpenPage(MetroPage.Settings),
         icon = MetroIcons.Settings,
-        caption = "设置",
+        caption = s.tileSettings,
     )
 
-    val about = MetroStartTile(
-        label = "关于",
+    fun about(s: LumiStrings) = MetroStartTile(
+        label = s.tileAbout,
         action = MetroStartAction.OpenPage(MetroPage.About),
         icon = MetroIcons.Computer,
-        caption = "关于",
+        caption = s.tileAbout,
     )
 
     // ---- 占位 -----------------------------------------------------------
@@ -92,37 +96,38 @@ object MetroStartData {
     // 它们占据栅格、维持开始屏幕的满铺观感，等对应功能做出来再替换。
     // 判断依据是 [MetroStartAction.Placeholder]，不需要额外样式。
 
-    val nvidia = MetroStartTile(
-        label = "NVIDIA",
+    fun nvidia(s: LumiStrings) = MetroStartTile(
+        label = s.tileNvidia,
         action = MetroStartAction.Placeholder,
-        caption = "NVIDIA Control",
+        caption = s.tileNvidiaCaption,
     )
 
-    val intel = MetroStartTile(
-        label = "Intel",
+    fun intel(s: LumiStrings) = MetroStartTile(
+        label = s.tileIntel,
         action = MetroStartAction.Placeholder,
-        caption = "英特尔",
+        caption = s.tileIntelCaption,
     )
 
-    val word = MetroStartTile(label = "Word", action = MetroStartAction.Placeholder)
-    val excel = MetroStartTile(label = "Excel", action = MetroStartAction.Placeholder)
-    val store = MetroStartTile(label = "Store", action = MetroStartAction.Placeholder)
-    val twitter = MetroStartTile(label = "Twitter", action = MetroStartAction.Placeholder)
+    fun word(s: LumiStrings) = MetroStartTile(s.tileWord, action = MetroStartAction.Placeholder)
+    fun excel(s: LumiStrings) = MetroStartTile(s.tileExcel, action = MetroStartAction.Placeholder)
+    fun store(s: LumiStrings) = MetroStartTile(s.tileStore, action = MetroStartAction.Placeholder)
+    fun twitter(s: LumiStrings) = MetroStartTile(s.tileTwitter, action = MetroStartAction.Placeholder)
 
     /** 第二行左侧那块：与第一行的「项目」同宽。 */
-    val files = MetroStartTile(
-        label = "文件资源管理器",
+    fun files(s: LumiStrings) = MetroStartTile(
+        label = s.tileFiles,
         action = MetroStartAction.Placeholder,
         icon = MetroIcons.Folder,
-        caption = "文件",
+        caption = s.tileFiles,
     )
 
     /** 项目不足时补齐用，视觉上与真实项目一致，只是点了不跳转。 */
-    fun placeholderAt(row: Int, column: Int): MetroStartTile = when ((row * 2 + column) % 4) {
-        0 -> word
-        1 -> excel
-        2 -> store
-        else -> twitter
+    fun placeholderAt(row: Int, column: Int, s: LumiStrings): MetroStartTile =
+        when ((row * 2 + column) % 4) {
+            0 -> word(s)
+            1 -> excel(s)
+            2 -> store(s)
+            else -> twitter(s)
     }
 
     // ---- 项目图块 -------------------------------------------------------

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.selectionBackground
@@ -153,7 +154,12 @@ fun MetroDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DialogButton("取消", primary = false, enabled = true, onClick = onDismiss)
+                DialogButton(
+                    LocalLumiStrings.current.cancel,
+                    primary = false,
+                    enabled = true,
+                    onClick = onDismiss,
+                )
                 DialogButton(confirmLabel, primary = true, enabled = confirmEnabled, onClick = onConfirm)
             }
         }

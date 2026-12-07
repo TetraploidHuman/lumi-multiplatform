@@ -17,12 +17,16 @@ import kotlinx.coroutines.launch
 import org.tetraploid.lumimultiplatform.Clipboard
 import org.tetraploid.lumimultiplatform.ProjectStorage
 import org.tetraploid.lumimultiplatform.currentTimeMillis
+import org.tetraploid.lumimultiplatform.systemPrefersChinese
 import org.tetraploid.lumimultiplatform.lumi.LumiCompilerImpl
 import org.tetraploid.lumimultiplatform.lumi.LumiIssue
 import org.tetraploid.lumimultiplatform.lumi.LumiSource
 import org.tetraploid.lumimultiplatform.ui.design.LumiAccents
 import org.tetraploid.lumimultiplatform.ui.design.LumiEditorMetrics
+import org.tetraploid.lumimultiplatform.ui.design.LumiLanguage
+import org.tetraploid.lumimultiplatform.ui.design.LumiStrings
 import org.tetraploid.lumimultiplatform.ui.design.LumiThemeMode
+import org.tetraploid.lumimultiplatform.ui.design.stringsFor
 import org.tetraploid.lumimultiplatform.ui.editor.FindMatch
 import org.tetraploid.lumimultiplatform.ui.editor.findMatches as editorFindMatches
 import org.tetraploid.lumimultiplatform.ui.editor.nextMatch
@@ -47,6 +51,32 @@ class MetroState(
      */
     private val store: ProjectStore = PlatformProjectStore,
 ) {
+
+    /**
+     * 当前语言下的文案。
+     *
+     * 状态层会产生提示文字（「已创建 xxx」），而它不是组合函数、拿不到
+     * [org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings]，
+     * 因此由界面层在语言变化时把这份文案推进来。
+     *
+     * **必须声明在其他字段之前**：项目列表在初始化时就要读摘要文案
+     * （见 [loadStoredProjects]），若那时 `strings` 还没赋值就会拿到 null。
+     */
+    private var pushedStrings: LumiStrings? = null
+
+    var strings: LumiStrings = stringsFor(LumiLanguage.English)
+        private set
+
+    /** 界面层在语言变化时调用，让状态层产出的提示也用上正确的语言。 */
+    fun useStrings(value: LumiStrings) {
+        strings = value
+        pushedStrings = value
+    }
+
+    /** 按当前语言重新取一份文案；设置载入或语言切换后调用。 */
+    private fun refreshStrings() {
+        strings = pushedStrings ?: stringsFor(language.resolve(systemPrefersChinese()))
+    }
 
     // ---- 页面 ------------------------------------------------------------
 
@@ -74,7 +104,7 @@ class MetroState(
     /** 返回上一个页面；已在栈底时说明原因。 */
     fun goBackPage() {
         if (!canGoBackPage) {
-            toast("已经在起始页面")
+            toast(strings.alreadyAtFirstPage)
             return
         }
         history.removeAt(history.lastIndex)
@@ -148,7 +178,7 @@ class MetroState(
     /** 把项目快照还原成运行时对象。[fallbackIndex] 用于挑选强调色。 */
     private fun ProjectSnapshot.toProject(fallbackIndex: Int): MetroProject = MetroProject(
         name = name,
-        summary = summary.ifEmpty { "尚未添加说明。" },
+        summary = summary.ifEmpty { strings.untitledSummary },
         languages = languages.ifEmpty { "Lumi" },
         updatedAt = updatedAt ?: currentTimeMillis(),
         accent = accent?.let(::colorFromArgbLong)
@@ -237,9 +267,9 @@ class MetroState(
         val project = MetroProject(
             name = name,
             summary = when (template) {
-                MetroData.ProjectTemplate.Empty -> "尚未添加说明。"
-                MetroData.ProjectTemplate.Hello -> "一个最小可运行示例。"
-                MetroData.ProjectTemplate.MultiFile -> "多文件示例：一个库模块与一个入口模块。"
+                MetroData.ProjectTemplate.Empty -> strings.untitledSummary
+                MetroData.ProjectTemplate.Hello -> strings.templateHelloSummary
+                MetroData.ProjectTemplate.MultiFile -> strings.templateMultiFileSummary
             },
             languages = "Lumi",
             updatedAt = currentTimeMillis(),
@@ -250,7 +280,7 @@ class MetroState(
         // 立刻落盘：新建项目也要能扛住一次重启。
         persistProject(project)
         dismissNewProjectDialog()
-        toast("已创建 $name")
+        toast(strings.createdProject(name))
     }
 
     /**
@@ -336,7 +366,7 @@ class MetroState(
         // 快照是唯一权威：加进列表之后整项目写一次就够了。
         persistProject(project)
         dismissNewFileDialog()
-        toast("已创建 $name")
+        toast(strings.createdProject(name))
     }
 
     /** 新文件的初始内容：一个能直接跑通的最小 Lumi 程序。 */
@@ -417,7 +447,7 @@ class MetroState(
         // 文件改名后整个项目重写一遍：存档是快照格式，文件列表一变就得刷新它。
         persistProject(project)
         dismissRenameFileDialog()
-        toast("已重命名为 $nextName")
+        toast(strings.renamedTo(nextName))
     }
 
     /** 删除文件；删掉的正好是当前文件时把光标移到剩下的第一个。 */
@@ -432,7 +462,7 @@ class MetroState(
             activeFileId = project.files.firstOrNull()?.name
         }
         persistProject(project)
-        toast("已删除 $name")
+        toast(strings.deleted(name))
     }
 
     // ---- 项目改名与删除 ------------------------------------------------
@@ -500,7 +530,7 @@ class MetroState(
 
         if (lastOpenedProject == original) lastOpenedProject = nextName
         dismissRenameProjectDialog()
-        toast("已重命名为 $nextName")
+        toast(strings.renamedTo(nextName))
     }
 
     /** 删除项目，连同它的存档记录。 */
@@ -520,7 +550,7 @@ class MetroState(
             activeFileId = null
             if (page == MetroPage.Editor) goBackPage()
         }
-        toast("已删除项目 $name")
+        toast(strings.deletedProject(name))
     }
 
     // ---- 导入与导出 ----------------------------------------------------
@@ -559,12 +589,12 @@ class MetroState(
      */
     fun confirmImport() {
         val snapshot = decodeProject(importText).getOrElse { error ->
-            importError = error.message ?: "无法解析"
+            importError = error.message ?: strings.importUnparsable
             return
         }
         // 导入是「把别人的项目搬进来」，空项目没有意义，因此这里单独拦一下。
         if (snapshot.files.isEmpty()) {
-            importError = "项目里没有文件"
+            importError = strings.importNoFiles
             return
         }
 
@@ -572,7 +602,7 @@ class MetroState(
         val project = MetroProject(
             name = name,
             // 导入文本里的元信息优先，缺省时才用兜底文案。
-            summary = snapshot.summary.ifEmpty { "导入的项目。" },
+            summary = snapshot.summary.ifEmpty { strings.importedSummary },
             languages = snapshot.languages.ifEmpty { "Lumi" },
             updatedAt = snapshot.updatedAt ?: currentTimeMillis(),
             accent = snapshot.accent?.let(::colorFromArgbLong)
@@ -586,7 +616,7 @@ class MetroState(
 
         dismissImportDialog()
         enterProject(project)
-        toast("已导入 $name")
+        toast(strings.imported(name))
     }
 
     /** 重名时追加 ` 2`、` 3`…，直到不冲突。 */
@@ -611,7 +641,7 @@ class MetroState(
     fun openExportDialog() {
         val text = exportActiveProject()
         if (text == null) {
-            toast("没有可导出的项目")
+            toast(strings.noProjectToExport)
             return
         }
         exportText = text
@@ -642,7 +672,7 @@ class MetroState(
         val text = exportText ?: return
         Clipboard.write(text)
         exportText = null
-        toast("已复制到剪贴板")
+        toast(strings.copiedToClipboard)
     }
 
 
@@ -666,7 +696,7 @@ class MetroState(
         val file = activeFile ?: return
         persistActiveFile()
         file.markSaved()
-        toast("已保存 ${file.name}")
+        toast(strings.saved(file.name))
     }
 
     private fun persistActiveFile() {
@@ -836,7 +866,7 @@ class MetroState(
         file.source = replaceAll(file.source, matches, replaceWith)
         persistActiveFile()
         findIndex = -1
-        toast("已替换 ${matches.size} 处")
+        toast(strings.replacedCount(matches.size))
     }
 
     /**
@@ -902,9 +932,9 @@ class MetroState(
         issues = result.issues
         runOutput = result.output
         if (result.hasErrors) {
-            toast("运行失败")
+            toast(strings.runFailed)
         } else {
-            toast("运行完成（退出码 ${result.exitCode}）")
+            toast(strings.runFinished(result.exitCode))
         }
     }
 
@@ -1034,9 +1064,15 @@ class MetroState(
     var accentColor by mutableStateOf(LumiAccents.Default)
         private set
 
+    /** 界面语言；默认跟随系统。 */
+    var language by mutableStateOf(LumiLanguage.System)
+        private set
+
     init {
         // 设置与项目列表都在构造时恢复，界面拿到的第一帧就是正确状态。
         loadSettings()
+        // 语言可能刚从存储里恢复，把状态层用的文案跟着换过来。
+        refreshStrings()
     }
 
     fun updateShowHiddenFiles(value: Boolean) {
@@ -1080,6 +1116,13 @@ class MetroState(
         persistSettings()
     }
 
+    fun updateLanguage(value: LumiLanguage) {
+        language = value
+        pushedStrings = null
+        refreshStrings()
+        persistSettings()
+    }
+
     /** 从存储恢复设置；没有记录时保持构造函数里的默认值。 */
     private fun loadSettings() {
         val text = store.read(SETTINGS_KEY) ?: return
@@ -1102,6 +1145,8 @@ class MetroState(
                 // 数字按字符串存：将来放宽取值范围不需要迁移旧记录。
                 "tabSize" -> raw.toIntOrNull()?.let { tabSize = it.coerceIn(2, 8) }
                 "softWrap" -> softWrap = value
+                "language" -> language = LumiLanguage.entries
+                    .firstOrNull { it.name == raw } ?: language
             }
         }
     }
@@ -1118,6 +1163,7 @@ class MetroState(
                 "accentColor=${LumiAccents.nameOf(accentColor)}",
                 "tabSize=$tabSize",
                 "softWrap=$softWrap",
+                "language=${language.name}",
             ).joinToString("\n"),
         )
     }
@@ -1133,8 +1179,9 @@ class MetroState(
         projectSort = ProjectSort.Recent
         themeMode = LumiThemeMode.System
         accentColor = LumiAccents.Default
+        language = LumiLanguage.System
         persistSettings()
-        toast("已恢复默认设置")
+        toast(strings.settingsReset)
     }
 
     // ---- 删除前的确认 ----------------------------------------------------
@@ -1192,11 +1239,11 @@ class MetroState(
     }
 
     fun refresh() {
-        toast("已刷新")
+        toast(strings.refreshed)
     }
 
     fun newFolder() {
-        toast("新建文件夹")
+        toast(strings.newFolder)
     }
 
     /**
