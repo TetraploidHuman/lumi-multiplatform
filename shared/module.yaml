@@ -39,3 +39,7 @@ settings:
       packageName: org.tetraploid.lumimultiplatform.resources
       # Generate public accessors so other modules (and previews) can use Res.*
       exposedAccessors: true
+  jvm:
+    # 与 desktopApp 保持一致：默认会用工具链自带的最新版本（当前 25），
+    # 发行包在只装了 21 的机器上会 UnsupportedClassVersionError。
+    release: 21

@@ -15,3 +15,8 @@ repositories:
 
 dependencies:
   - ../lumi-compiler
+
+settings:
+  jvm:
+    # 与 app 模块一致，避免发行包里混入更高版本的字节码。
+    release: 21

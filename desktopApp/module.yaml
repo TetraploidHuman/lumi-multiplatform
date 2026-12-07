@@ -18,3 +18,7 @@ settings:
   compose: enabled
   jvm:
     mainClass: org.tetraploid.lumimultiplatform.MainKt
+    # 编译到 Java 21。默认会用工具链自带的最新版本（当前是 25），
+    # 那样打出来的可执行 jar 在只装了 21 的机器上会报
+    # UnsupportedClassVersionError，发行包等于形同虚设。
+    release: 21

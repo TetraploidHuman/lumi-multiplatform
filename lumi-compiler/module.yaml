@@ -22,3 +22,7 @@ repositories:
 settings:
   kotlin:
     languageVersion: 2.4
+  jvm:
+    # 与 app 模块一致：默认会编译到工具链自带的最新版本（当前 25），
+    # 发行包在只装了 21 的机器上会 UnsupportedClassVersionError。
+    release: 21
