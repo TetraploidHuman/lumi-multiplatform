@@ -91,24 +91,30 @@ data class LumiTypography(
         /**
          * [code] 为 null 时回落到系统等宽字体，保证没有资源的环境
          * （例如纯逻辑测试）也能构造出排版令牌。
+         *
+         * [ui] 由 [LumiTheme] 注入：Web 端必须带上随包的中文字体，
+         * 否则汉字没有字形可用。
          */
         fun default(
             code: FontFamily? = null,
             metrics: LumiEditorMetrics = LumiEditorMetrics(),
+            ui: FontFamily = FontFamily.SansSerif,
         ): LumiTypography {
             val codeFamily = code ?: FontFamily.Monospace
             val codeLineHeight = metrics.lineHeight
             return LumiTypography(
-                display = style(46, 52, FontWeight.Light, letterSpacing = -0.01),
-                title = style(28, 34, FontWeight.Light),
-                subtitle = style(20, 26, FontWeight.SemiBold),
-                body = style(14, 20),
-                bodyStrong = style(14, 20, FontWeight.SemiBold),
-                caption = style(12, 16, letterSpacing = 0.04),
-                captionStrong = style(12, 16, FontWeight.SemiBold, letterSpacing = 0.08),
-                button = style(14, 18, FontWeight.SemiBold),
+                display = style(46, 52, FontWeight.Light, letterSpacing = -0.01, family = ui),
+                title = style(28, 34, FontWeight.Light, family = ui),
+                subtitle = style(20, 26, FontWeight.SemiBold, family = ui),
+                body = style(14, 20, family = ui),
+                bodyStrong = style(14, 20, FontWeight.SemiBold, family = ui),
+                caption = style(12, 16, letterSpacing = 0.04, family = ui),
+                captionStrong = style(12, 16, FontWeight.SemiBold, letterSpacing = 0.08, family = ui),
+                button = style(14, 18, FontWeight.SemiBold, family = ui),
                 // 代码与行号共用这一档：字号与行高都来自 IDEA 的默认设置。
                 // 行高显式给出后靠 LineHeightStyle 居中分配，字形仍在行框中央。
+                // 中文注释由平台回退处理：桌面走系统字族，Web 字形回退到随包的
+                // Noto Sans SC —— 这里不做合成，`FontFamily(...)` 只接受资源字体。
                 mono = style(
                     metrics.fontSize,
                     codeLineHeight,

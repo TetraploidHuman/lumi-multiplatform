@@ -58,10 +58,12 @@ fun LumiTheme(
     val colors = remember(dark, accent) {
         LumiColors.of(dark).withAccent(accent)
     }
-    // 代码字体随包分发，三端渲染一致；UI 字体仍用系统无衬线。
+    // 代码字体随包分发，三端渲染一致。
+    // UI 字体按平台给：桌面/Android 用系统字族，Web 用随包的中文字体。
     val codeFamily = rememberLumiCodeFontFamily()
-    val typography = remember(codeFamily, editor) {
-        LumiTypography.default(code = codeFamily, metrics = editor)
+    val uiFamily = rememberPlatformUiFontFamily()
+    val typography = remember(codeFamily, uiFamily, editor) {
+        LumiTypography.default(code = codeFamily, metrics = editor, ui = uiFamily)
     }
     val dimens = remember { LumiDimens() }
 

@@ -1,0 +1,72 @@
+name: Deploy web to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时刻只保留一次 Pages 部署，新的推送取消尚未完成的旧部署。
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Amper 每次都会下载它自己的工具链与依赖；缓存下来能省掉几分钟。
+      - name: Cache Amper and Kotlin toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.amper
+            ~/.m2
+          key: amper-${{ runner.os }}-${{ hashFiles('project.yaml', 'libs.versions.toml') }}
+          restore-keys: amper-${{ runner.os }}-
+
+      - name: Build wasm release
+        run: |
+          chmod +x ./kotlin
+          ./kotlin task :webApp:buildWasmJsAppWasmJsRelease
+
+      # Pages 站点挂在 https://<user>.github.io/<repo>/ 下，资源必须走相对路径。
+      # 产物里的 index.html 与 import map 本来就是相对的，直接拷过去即可。
+      - name: Collect static site
+        run: |
+          set -euo pipefail
+          OUT=build/tasks/_webApp_buildWasmJsAppWasmJsRelease
+          test -f "$OUT/index.html"
+          rm -rf _site
+          mkdir -p _site
+          cp -r "$OUT"/. _site/
+          # .nojekyll：否则 Jekyll 会跳过以 _ 开头的目录。
+          touch _site/.nojekyll
+          du -sh _site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

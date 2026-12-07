@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.LumiContrast
 
 /**
@@ -184,11 +185,14 @@ object Metro {
     /**
      * 系统字体栈。
      *
-     * CanvasKit 上的 `FontFamily.SansSerif` 可能会去 Google Fonts 下载 Noto 字形，
-     * 离线时失败，中文会变成豆腐块。CanvasKit 的 `sans-serif` 由浏览器解析，
-     * 因此请求通用字族能让中文字形来自系统而不是远程字体。
+     * 直接写 `FontFamily.SansSerif` 在 Web 上会整片变成方框：
+     * CanvasKit 跑在 wasm 里，拿不到浏览器的系统字体，字族里没有汉字。
+     * 因此改从 [LocalLumiTypography] 取——那里的字体族已经接上了
+     * 随包分发的中文字体，桌面端则仍以系统字族为准。
      */
-    private val sans = FontFamily.SansSerif
+    private val sans: FontFamily
+        @Composable @ReadOnlyComposable get() =
+            LocalLumiTypography.current.body.fontFamily ?: FontFamily.SansSerif
 
     val MenuText: TextStyle
         @Composable @ReadOnlyComposable get() =
