@@ -1232,12 +1232,6 @@ class MetroState(
         navExpanded = !navExpanded
     }
 
-    var wallpaper by mutableStateOf(MetroWallpaper.default)
-
-    fun cycleWallpaper() {
-        wallpaper = wallpaper.next()
-    }
-
     fun refresh() {
         toast(strings.refreshed)
     }

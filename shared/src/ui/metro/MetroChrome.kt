@@ -338,7 +338,7 @@ fun MetroCrumbTrail(
     crumbs.forEachIndexed { index, crumb ->
         val first = index == 0
         Spacer(Modifier.width(if (first) 15.dp else 13.dp))
-        MetroIcon(MetroIcons.ChevronRight, 4.dp, Metro.TextMuted)
+        MetroIcon(MetroIcons.ChevronRight, 6.dp, Metro.TextMuted)
         Spacer(Modifier.width(if (first) 12.dp else 11.dp))
         CrumbLabel(crumb, index == crumbs.lastIndex) { onCrumb(index) }
     }

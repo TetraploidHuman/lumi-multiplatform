@@ -18,6 +18,9 @@ import org.jetbrains.compose.resources.painterResource
 /**
  * 可选的桌面壁纸。都是真实图片资源（不是代码里的渐变），
  * 导航栏的亚克力会直接对这张图片做模糊采样。
+ *
+ * 目前界面只固定用 [default]；保留枚举是为了以后加壁纸选择时
+ * 不必再动调用方。
  */
 enum class MetroWallpaper(val label: String, val resource: DrawableResource) {
     Canyon("Canyon", Res.drawable.wallpaper_canyon),
@@ -29,12 +32,6 @@ enum class MetroWallpaper(val label: String, val resource: DrawableResource) {
     companion object {
         val default = Canyon
     }
-}
-
-/** 切换顺序里的下一张壁纸，循环取用。 */
-fun MetroWallpaper.next(): MetroWallpaper {
-    val all = MetroWallpaper.entries
-    return all[(all.indexOf(this) + 1) % all.size]
 }
 
 /**

@@ -20,6 +20,7 @@ object MetroIcons {
     private fun icon(name: String, build: ImageVector.Builder.() -> Unit): ImageVector =
         IconBuilder.paths(name, build)
 
+    /** 把一串坐标连成折线；画完就断开，后续指令另起一笔。 */
     private fun PathBuilder.poly(vararg pts: Float) {
         moveTo(pts[0], pts[1])
         var i = 2
@@ -27,6 +28,23 @@ object MetroIcons {
             lineTo(pts[i], pts[i + 1])
             i += 2
         }
+    }
+
+    /**
+     * 文档外形：一笔画完轮廓，再单独补折角。
+     *
+     * 轮廓必须一笔画完再 `close()`。此前分成四条独立的 `poly`，
+     * `close()` 只闭合了最后那条退化的子路径，整条左边根本没画出来，
+     * 于是所有「文件」类图标看上去都缺一条边。
+     */
+    private fun PathBuilder.docOutline() {
+        moveTo(5f, 2.4f)
+        lineTo(14.2f, 2.4f)
+        lineTo(19f, 7.2f)
+        lineTo(19f, 21.6f)
+        lineTo(5f, 21.6f)
+        close()
+        poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
     }
 
     private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
@@ -49,41 +67,42 @@ object MetroIcons {
     /** 汉堡菜单：3 条线，墨迹约 12x9。 */
     val Menu: ImageVector = icon("Menu") {
         stroke(1.6f) {
-            poly(2.4f, 7.6f, 21.6f, 7.6f)
-            poly(2.4f, 12f, 21.6f, 12f)
-            poly(2.4f, 16.4f, 21.6f, 16.4f)
+            poly(4f, 7.6f, 20f, 7.6f)
+            poly(4f, 12f, 20f, 12f)
+            poly(4f, 16.4f, 20f, 16.4f)
         }
     }
 
     val Back: ImageVector = icon("Back") {
         stroke(1.9f) {
-            poly(21f, 12f, 3f, 12f)
-            poly(11.4f, 3.6f, 3f, 12f, 11.4f, 20.4f)
+            poly(19f, 12f, 5f, 12f)
+            poly(12f, 5f, 5f, 12f, 12f, 19f)
         }
     }
 
     val Forward: ImageVector = icon("Forward") {
         stroke(1.9f) {
-            poly(3f, 12f, 21f, 12f)
-            poly(12.6f, 3.6f, 21f, 12f, 12.6f, 20.4f)
+            poly(5f, 12f, 19f, 12f)
+            poly(12f, 5f, 19f, 12f, 12f, 19f)
         }
     }
 
     val ChevronDown: ImageVector = icon("ChevronDown") {
-        stroke(1.9f) { poly(2.4f, 6.4f, 12f, 17.6f, 21.6f, 6.4f) }
+        stroke(1.9f) { poly(5f, 7f, 12f, 16f, 19f, 7f) }
     }
 
     val ChevronUp: ImageVector = icon("ChevronUp") {
-        stroke(1.9f) { poly(2.4f, 17.6f, 12f, 6.4f, 21.6f, 17.6f) }
+        stroke(1.9f) { poly(5f, 16f, 12f, 7f, 19f, 16f) }
     }
 
+    /**
+     * 面包屑分隔符。
+     *
+     * 调用点只给它 6dp，24 视口里 1.9 的描边缩到 0.5dp 就几乎看不见，
+     * 因此这里把描边加粗，让它在这个极小尺寸下仍是一条清楚的细线。
+     */
     val ChevronRight: ImageVector = icon("ChevronRight") {
-        solid {
-            moveTo(3f, 2f)
-            lineTo(21f, 12f)
-            lineTo(3f, 22f)
-            close()
-        }
+        stroke(2.6f) { poly(9f, 4.5f, 16f, 12f, 9f, 19.5f) }
     }
 
     val ArrowUp: ImageVector = icon("ArrowUp") {
@@ -170,16 +189,40 @@ object MetroIcons {
         }
     }
 
-    /** 齿轮：侧栏最下方的「设置」。 */
+    /**
+     * 齿轮：侧栏的「设置」。
+     *
+     * 用一条闭合的齿形轮廓，而不是「圆 + 四根短线」——后者在 16dp 下
+     * 看着就是准星。六颗齿的尖角用圆角连起来，小尺寸下仍读得出齿轮。
+     */
     val Settings: ImageVector = icon("Settings") {
-        solid { circle(12f, 12f, 2.6f) }
         stroke(1.6f) {
-            circle(12f, 12f, 8.4f)
-            // 四个方向的齿，画在圆外一点点，视觉上与圆连成一体。
-            poly(12f, 0.8f, 12f, 4.2f)
-            poly(12f, 19.8f, 12f, 23.2f)
-            poly(0.8f, 12f, 4.2f, 12f)
-            poly(19.8f, 12f, 23.2f, 12f)
+            moveTo(18.182f, 10.344f)
+            lineTo(21.903f, 10.608f)
+            lineTo(21.903f, 13.392f)
+            lineTo(18.182f, 13.656f)
+            lineTo(16.525f, 16.525f)
+            lineTo(18.157f, 19.880f)
+            lineTo(15.746f, 21.272f)
+            lineTo(13.656f, 18.182f)
+            lineTo(10.344f, 18.182f)
+            lineTo(8.254f, 21.272f)
+            lineTo(5.843f, 19.880f)
+            lineTo(7.475f, 16.525f)
+            lineTo(5.818f, 13.656f)
+            lineTo(2.097f, 13.392f)
+            lineTo(2.097f, 10.608f)
+            lineTo(5.818f, 10.344f)
+            lineTo(7.475f, 7.475f)
+            lineTo(5.843f, 4.120f)
+            lineTo(8.254f, 2.728f)
+            lineTo(10.344f, 5.818f)
+            lineTo(13.656f, 5.818f)
+            lineTo(15.746f, 2.728f)
+            lineTo(18.157f, 4.120f)
+            lineTo(16.525f, 7.475f)
+            close()
+            circle(12f, 12f, 3f)
         }
     }
 
@@ -219,26 +262,25 @@ object MetroIcons {
     }
 
     val Minimize: ImageVector = icon("Minimize") {
-        stroke(1.5f) { poly(1f, 12f, 23f, 12f) }
+        stroke(1.5f) { poly(5f, 12f, 19f, 12f) }
     }
 
     val Maximize: ImageVector = icon("Maximize") {
-        stroke(1.4f) { rect(2.2f, 2.2f, 21.8f, 21.8f) }
+        stroke(1.5f) { rect(4.6f, 4.6f, 19.4f, 19.4f) }
     }
 
+    /** 还原：与「最大化」同一墨迹范围的两个错位方框。 */
     val Restore: ImageVector = icon("Restore") {
-        stroke(1.4f) {
-            poly(2f, 22f, 15f, 22f)
-            poly(15f, 22f, 15f, 9f)
-            poly(9f, 2f, 22f, 2f)
-            poly(22f, 2f, 22f, 15f)
+        stroke(1.5f) {
+            rect(3.4f, 8f, 15.4f, 20f)
+            poly(7.4f, 8f, 7.4f, 4f, 20.6f, 4f, 20.6f, 17.2f, 15.4f, 17.2f)
         }
     }
 
     val Close: ImageVector = icon("Close") {
         stroke(1.5f) {
-            poly(2.4f, 2.4f, 21.6f, 21.6f)
-            poly(21.6f, 2.4f, 2.4f, 21.6f)
+            poly(5f, 5f, 19f, 19f)
+            poly(19f, 5f, 5f, 19f)
         }
     }
 
@@ -253,27 +295,23 @@ object MetroIcons {
         }
     }
 
+    /** 文件夹：带页签的轮廓，页签压在框线上而不是悬空的一条短横。 */
     val Folder: ImageVector = icon("Folder") {
         stroke(1.5f) {
-            moveTo(2.2f, 5.4f)
-            lineTo(21.8f, 5.4f)
-            lineTo(21.8f, 19.4f)
-            lineTo(2.2f, 19.4f)
+            moveTo(2.4f, 6.4f)
+            lineTo(9.2f, 6.4f)
+            lineTo(11.4f, 9f)
+            lineTo(21.6f, 9f)
+            lineTo(21.6f, 19.4f)
+            lineTo(2.4f, 19.4f)
             close()
         }
-        stroke(1.5f) { poly(2.2f, 5.4f, 2.2f, 9.2f) }
-        stroke(1.5f) { poly(4.6f, 9.2f, 13.2f, 9.2f) }
     }
 
     /** 纯文本文档。 */
     val FileText: ImageVector = icon("FileText") {
         stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
+            docOutline()
             poly(8f, 11.6f, 16f, 11.6f)
             poly(8f, 15.2f, 16f, 15.2f)
             poly(8f, 18.6f, 13f, 18.6f)
@@ -283,12 +321,7 @@ object MetroIcons {
     /** 源码文件：带尖括号的文档。 */
     val FileCode: ImageVector = icon("FileCode") {
         stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
+            docOutline()
             poly(10.4f, 12f, 8f, 15.2f, 10.4f, 18.4f)
             poly(13.6f, 12f, 16f, 15.2f, 13.6f, 18.4f)
         }
@@ -297,12 +330,11 @@ object MetroIcons {
     /** 压缩包 / zip。 */
     val FileArchive: ImageVector = icon("FileArchive") {
         stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
+            docOutline()
+            poly(9.4f, 7.6f, 11.4f, 7.6f)
+            poly(9.4f, 11.2f, 11.4f, 11.2f)
+            poly(9.4f, 14.8f, 11.4f, 14.8f)
+            poly(8.8f, 18.4f, 12f, 18.4f)
         }
         solid {
             poly(9.4f, 4f, 11.4f, 4f)
@@ -310,23 +342,12 @@ object MetroIcons {
             poly(11.4f, 6f, 9.4f, 6f)
             close()
         }
-        stroke(1.5f) {
-            poly(9.4f, 7.6f, 11.4f, 7.6f)
-            poly(9.4f, 11.2f, 11.4f, 11.2f)
-            poly(9.4f, 14.8f, 11.4f, 14.8f)
-            poly(8.8f, 18.4f, 12f, 18.4f)
-        }
     }
 
     /** 音频轨道。 */
     val FileAudio: ImageVector = icon("FileAudio") {
         stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
+            docOutline()
             poly(14.6f, 12f, 14.6f, 17.4f)
             circle(12.6f, 17.6f, 2.1f)
         }
@@ -335,12 +356,7 @@ object MetroIcons {
     /** 视频片段。 */
     val FileVideo: ImageVector = icon("FileVideo") {
         stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
+            docOutline()
             poly(9.4f, 11.6f, 15.4f, 15.4f, 9.4f, 19.2f)
             close()
         }
@@ -348,14 +364,7 @@ object MetroIcons {
 
     /** 可执行文件 / 二进制。 */
     val FileBinary: ImageVector = icon("FileBinary") {
-        stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
-        }
+        stroke(1.5f) { docOutline() }
         solid {
             poly(8f, 12.4f, 10.2f, 12.4f)
             poly(10.2f, 12.4f, 10.2f, 18.2f)
@@ -368,15 +377,10 @@ object MetroIcons {
         }
     }
 
-    /** 配置文件。 */
+    /** 配置文件：文档里一个齿轮。 */
     val FileConfig: ImageVector = icon("FileConfig") {
         stroke(1.5f) {
-            poly(5f, 2.4f, 14.2f, 2.4f)
-            poly(14.2f, 2.4f, 19f, 7.2f)
-            poly(19f, 7.2f, 19f, 21.6f)
-            poly(19f, 21.6f, 5f, 21.6f)
-            close()
-            poly(14.2f, 2.4f, 14.2f, 7.2f, 19f, 7.2f)
+            docOutline()
             circle(12f, 15f, 2.6f)
         }
         stroke(1.5f) {

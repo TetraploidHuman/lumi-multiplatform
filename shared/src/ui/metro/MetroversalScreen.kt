@@ -15,7 +15,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -565,34 +564,8 @@ private fun CaptionBar(state: MetroState) {
             ) {
                 MetroIcon(MetroIcons.Back, 14.dp, Metro.TextPrimary)
             }
-
-            WallpaperLabel(state)
         },
     )
-}
-
-@Composable
-private fun WallpaperLabel(state: MetroState) {
-    // 先取色：background lambda 不在组合作用域内。
-    val fill = Metro.IconItemSelected
-    MetroCell(
-        modifier = Modifier.height(22.dp),
-        background = { fill },
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        onClick = state::cycleWallpaper,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MetroIcon(MetroIcons.ImageView, 13.dp, Metro.TextSecondary)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = state.wallpaper.label,
-                style = Metro.MenuText.copy(color = Metro.TextSecondary),
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(5.dp))
-            MetroIcon(MetroIcons.ChevronDown, 8.dp, Metro.TextMuted)
-        }
-    }
 }
 
 // ------------------------------------------------------------------ 辅助

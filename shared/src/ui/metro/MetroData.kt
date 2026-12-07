@@ -237,7 +237,6 @@ object MetroData {
         fun label(s: LumiStrings): String = page.title(s)
     }
 
-    /** 侧栏里按顺序排列的页面；「设置」不在此列，它被钉在面板最下方。 */
     /** 侧栏里按顺序排列的页面；「关于」不在此列，它被钉在面板最下方。 */
     val navItems: List<MetroNavItem> = listOf(
         MetroNavItem(MetroPage.Projects, MetroIcons.Folder),
