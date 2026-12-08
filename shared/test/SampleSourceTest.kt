@@ -79,6 +79,40 @@ class SampleSourceTest {
         assertEquals(listOf("Hello from whatever.lumi"), result.output)
     }
 
+    /**
+     * 英文界面下的示例同样必须能跑。
+     *
+     * 注释按语言切换这件事本身不难，难的是**两份代码都保持合法**：
+     * 中文那份一直被测着，英文那份很容易在某个 `println` 的引号或插值上写岔，
+     * 而用户切到英文才看得见。这里把英文示例也逐份执行一遍。
+     */
+    @Test
+    fun 英文示例同样能跑通并输出英文() {
+        val expected = mapOf(
+            "main.lumi" to listOf("Hello, Lumi", "7", "2 + 4 = 6", "42"),
+            "bytecode.lumi" to listOf("some 42", "none"),
+            "stdlib.lumi" to listOf("3.14159", "pi is about 3.14159"),
+        )
+        for ((name, lines) in expected) {
+            val result = LumiCompilerImpl.run(LumiSource(name, sampleSource(name, chinese = false)))
+            assertEquals(0, result.exitCode, "$name 应当以 0 退出：${result.output}")
+            assertEquals(lines, result.output, "$name 的英文输出")
+        }
+        // 其余示例没有随语言的文案，只要仍然可运行。
+        for (name in listOf("lexer.lumi", "parser.lumi", "vm.lumi")) {
+            val result = LumiCompilerImpl.run(LumiSource(name, sampleSource(name, chinese = false)))
+            assertEquals(0, result.exitCode, "$name 应当以 0 退出：${result.output}")
+        }
+    }
+
+    @Test
+    fun 英文示例的注释是英文() {
+        // 中文那份不该出现在英文源码里，否则切换语言就成了摆设。
+        val english = sampleSource("main.lumi", chinese = false)
+        assertFalse(english.contains("Lumi 的入口"), english)
+        assertTrue(english.contains("The entry point"), english)
+    }
+
     @Test
     fun 每个项目模板建出来的文件都能跑通() {
         for (template in MetroData.ProjectTemplate.entries) {
@@ -87,7 +121,7 @@ class SampleSourceTest {
             assertEquals(
                 template != MetroData.ProjectTemplate.Empty,
                 files.isNotEmpty(),
-                template.label,
+                template.name,
             )
 
             // 适配层只收单文件，因此这里逐份做语法与类型检查。
@@ -97,7 +131,7 @@ class SampleSourceTest {
                 val checked = LumiCompilerImpl.check(LumiSource(name, source))
                 assertFalse(
                     checked.hasErrors,
-                    "${template.label}/$name 应当能通过检查：${checked.issues.joinToString { it.label }}",
+                    "${template.name}/$name 应当能通过检查：${checked.issues.joinToString { it.label }}",
                 )
             }
         }
@@ -154,5 +188,38 @@ class SampleSourceTest {
         // 全是非法字符时退回 Main，而不是产出空模块名。
         assertEquals("Main", MetroData.moduleNameOf("!!!"))
         assertEquals("Main", MetroData.moduleNameOf(""))
+    }
+
+    @Test
+    fun 未改动的示例项目会跟随语言切换() {
+        val chinese = MetroData.helloLumiProject(chinese = true)
+        // 从中文切到英文：摘要与源码都要变成英文那一份。
+        val switched = MetroData.relocalizedSample(chinese, chinese = false)
+        assertTrue(switched != null, "未改动的示例应当能重新本地化")
+        assertTrue(switched.summary.contains("minimal runnable sample"), switched.summary)
+        assertEquals(sampleSource("main.lumi", chinese = false), switched.files.single().source)
+    }
+
+    @Test
+    fun 改过的示例项目不会被覆盖() {
+        val project = MetroData.helloLumiProject(chinese = true)
+        project.files.single().source = "// 我自己改的\nmodule Main\n"
+        // 用户动过内容就不再是示例，必须原样保留。
+        assertEquals(null, MetroData.relocalizedSample(project, chinese = false))
+    }
+
+    @Test
+    fun 自定义项目不会被当成示例() {
+        val files = MetroData.ProjectTemplate.Hello.files("Mine", chinese = true)
+            .map { (name, source) -> MetroProjectFile(name, source) }
+        val project = MetroProject(
+            name = "Mine",
+            summary = "我自己的项目",
+            languages = "Lumi",
+            updatedAt = 0L,
+            accent = androidx.compose.ui.graphics.Color(0xFF000000),
+            files = files,
+        )
+        assertEquals(null, MetroData.relocalizedSample(project, chinese = false))
     }
 }

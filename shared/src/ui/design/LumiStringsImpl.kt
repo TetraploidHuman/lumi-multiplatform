@@ -8,6 +8,8 @@ package org.tetraploid.lumimultiplatform.ui.design
  */
 internal object ChineseStrings : LumiStrings {
 
+    override val isChinese = true
+
     override val pageProjects = "项目"
     override val pageEditor = "编辑器"
     override val pageStartMenu = "开始菜单"
@@ -166,6 +168,8 @@ internal object ChineseStrings : LumiStrings {
  * `Delete "main.lumi"?`，这样即使名字里有空格也一眼看得出边界。
  */
 internal object EnglishStrings : LumiStrings {
+
+    override val isChinese = false
 
     override val pageProjects = "Projects"
     override val pageEditor = "Editor"

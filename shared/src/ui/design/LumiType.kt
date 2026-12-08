@@ -128,10 +128,27 @@ data class LumiTypography(
             )
         }
 
-        /** 行高多出的空间上下平分；不裁剪 ascent/descent，避免切到字形。 */
+        /**
+         * 行高多出的空间上下平分；不裁剪 ascent/descent，避免切到字形。
+         *
+         * 只在代码正文上用。行号必须改用 [GutterLineHeightStyle]：
+         * 正文带 `Trim.None` 时首行的 ascent 会比实测行距多出一截，
+         * 行号槽若照抄这个样式并按行距累加，两套坐标会以每行约 2px 的差
+         * 越错越开（第 17 行就能看出半行）。裁剪掉首行顶、末行底之后，
+         * 行框高度就等于行距，与行号槽的算法一致。
+         */
         private val CodeLineHeightStyle = LineHeightStyle(
             alignment = LineHeightStyle.Alignment.Center,
             trim = LineHeightStyle.Trim.None,
+        )
+
+        /**
+         * 行号用的行高样式：与正文同字号、同行距，但把首行顶与末行底裁掉，
+         * 使「一行 = 一个行距」。行号槽正是按行距逐行累加的。
+         */
+        val GutterLineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.Both,
         )
     }
 }

@@ -73,6 +73,7 @@ import org.tetraploid.lumimultiplatform.ui.design.LocalLumiDimens
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiEditorMetrics
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.LumiEditorMetrics
+import org.tetraploid.lumimultiplatform.ui.design.LumiTypography
 import org.tetraploid.lumimultiplatform.ui.design.rememberInteractionState
 import org.tetraploid.lumimultiplatform.ui.design.tappable
 
@@ -602,6 +603,9 @@ fun CodeEditor(
                         textStyle.copy(
                             // 当前行用强调色，其余用弱化的三级文字色。
                             color = if (displayLine == caretDisplayLine) colors.accent else colors.textTertiary,
+                            // 行框裁到一个行距高：行号槽按行距逐行累加，
+                            // 样式若留着多余的 ascent/descent，越往下偏得越多。
+                            lineHeightStyle = LumiTypography.GutterLineHeightStyle,
                         ),
                     )
                     drawText(

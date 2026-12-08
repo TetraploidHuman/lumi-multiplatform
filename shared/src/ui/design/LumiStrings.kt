@@ -39,6 +39,15 @@ enum class LumiLanguage {
  */
 interface LumiStrings {
 
+    /**
+     * 这份文案是不是中文。
+     *
+     * 有些内容不是「一条一条的文案」，而是一整段按语言写好的文本
+     * （内置示例的源码注释就是如此）。逐条枚举代价太高，
+     * 因此留这个标记让调用方自己挑那一份。
+     */
+    val isChinese: Boolean
+
     // ---- 页面标题 -------------------------------------------------------
 
     val pageProjects: String

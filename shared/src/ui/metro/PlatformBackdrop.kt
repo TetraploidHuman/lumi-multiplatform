@@ -40,8 +40,14 @@ fun Modifier.acrylicBackdrop(): Modifier =
  * 让出一块亚克力区域：有系统合成器时只占住命中测试，否则对壁纸采样后自己模糊。
  *
  * @param wallpaper 壁纸采样，仅在无系统合成器时使用
+ * @param tintTop 亚克力染色（上端），应随主题深浅变化
+ * @param tintBottom 亚克力染色（下端），应随主题深浅变化
  */
-fun Modifier.acrylicSurface(wallpaper: ImageBitmap): Modifier =
+fun Modifier.acrylicSurface(
+    wallpaper: ImageBitmap,
+    tintTop: Color,
+    tintBottom: Color,
+): Modifier =
     if (systemBackdropSupported) {
         background(Color(0x01000000))
     } else {
@@ -49,6 +55,8 @@ fun Modifier.acrylicSurface(wallpaper: ImageBitmap): Modifier =
             drawAcrylic(
                 rect = Rect(0f, 0f, size.width, size.height),
                 wallpaper = wallpaper,
+                tintTop = tintTop,
+                tintBottom = tintBottom,
             )
         }
     }

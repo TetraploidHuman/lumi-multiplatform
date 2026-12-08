@@ -153,7 +153,8 @@ class MetroState(
             return loaded
         }
         // 首次启动：给一个示例，之后不再注入默认项目。
-        return listOf(MetroData.helloLumiProject())
+        // 示例的卡片介绍与源码注释用语跟随界面语言。
+        return listOf(MetroData.helloLumiProject(chinese = strings.isChinese))
     }
 
     /**
@@ -263,7 +264,8 @@ class MetroState(
         val name = newProjectName.trim()
         val template = newProjectTemplate
         val index = projects.size
-        val files = template.files(name).map { (fileName, source) -> MetroProjectFile(fileName, source) }
+        val files = template.files(name, chinese = strings.isChinese)
+            .map { (fileName, source) -> MetroProjectFile(fileName, source) }
         val project = MetroProject(
             name = name,
             summary = when (template) {
@@ -1073,6 +1075,9 @@ class MetroState(
         loadSettings()
         // 语言可能刚从存储里恢复，把状态层用的文案跟着换过来。
         refreshStrings()
+        // 上次退出时的语言可能与示例项目创建时不同；这里对齐一次，
+        // 否则首屏就会出现「界面英文、卡片介绍却是中文」。
+        relocalizeSampleProjects()
     }
 
     fun updateShowHiddenFiles(value: Boolean) {
@@ -1120,7 +1125,27 @@ class MetroState(
         language = value
         pushedStrings = null
         refreshStrings()
+        relocalizeSampleProjects()
         persistSettings()
+    }
+
+    /**
+     * 把「原封未动的示例项目」换成当前语言的那一份。
+     *
+     * 示例项目的介绍与源码注释是存在磁盘上的，创建时写死当时的语言。
+     * 不做这一步，切换语言后旧示例会一直停在旧语言上——用户看到的
+     * 就是「界面是中文，卡片介绍却是英文」这种半新半旧的状态。
+     *
+     * 判定与替换都在 [MetroData.relocalizedSample] 里：内容动过就原样保留。
+     */
+    private fun relocalizeSampleProjects() {
+        val chinese = strings.isChinese
+        for (index in projects.indices) {
+            val current = projects[index]
+            val updated = MetroData.relocalizedSample(current, chinese) ?: continue
+            projects[index] = updated
+            persistProject(updated)
+        }
     }
 
     /** 从存储恢复设置；没有记录时保持构造函数里的默认值。 */

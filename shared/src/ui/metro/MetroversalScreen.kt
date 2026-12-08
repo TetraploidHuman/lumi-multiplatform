@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.imageResource
+import org.tetraploid.lumimultiplatform.ui.design.LocalLumiColors
 import org.tetraploid.lumimultiplatform.ui.design.LocalLumiStrings
 import org.tetraploid.lumimultiplatform.ui.navigation.LumiDestination
 import org.tetraploid.lumimultiplatform.ui.navigation.LocalNavigate
@@ -383,7 +384,7 @@ private fun NewProjectDialog(state: MetroState) {
         // 三个模板各占一行：名字与一句说明并排，选中的一行用强调色底。
         MetroData.ProjectTemplate.entries.forEach { template ->
             MetroSelectableRow(
-                label = template.label,
+                label = template.label(s),
                 selected = state.newProjectTemplate == template,
                 onClick = { state.updateNewProjectTemplate(template) },
             )
@@ -393,7 +394,7 @@ private fun NewProjectDialog(state: MetroState) {
             text = if (state.newProjectName.isNotBlank() && !state.canCreateProject) {
                 s.projectNameTaken
             } else {
-                state.newProjectTemplate.description
+                state.newProjectTemplate.description(s)
             },
             style = Metro.TileLabel.copy(color = Metro.TextMuted),
         )
@@ -497,6 +498,10 @@ private fun AcrylicNavPanel(
     collapse: Float,
 ) {
     val s = LocalLumiStrings.current
+    // 亚克力染色必须跟着主题走：浅色界面套深色染色会让整块侧栏发黑。
+    val light = !LocalLumiColors.current.isDark
+    val tintTop = if (light) MetroAcrylicTintTopLight else MetroAcrylicTintTop
+    val tintBottom = if (light) MetroAcrylicTintBottomLight else MetroAcrylicTintBottom
     // 系统画出亚克力时面板让出背景，模糊才透得出来；同时垫一层 alpha 1 的底，
     // 否则分层窗口里这块区域会点击穿透。其它平台面板自己对壁纸做一次模糊。
     Box(
@@ -504,7 +509,7 @@ private fun AcrylicNavPanel(
             .width(width)
             .fillMaxHeight()
             .clipToBounds()
-            .acrylicSurface(wallpaper),
+            .acrylicSurface(wallpaper, tintTop, tintBottom),
     ) {
         Column(Modifier.fillMaxSize()) {
             // 汉堡按钮在侧栏自己的顶部：它只影响侧栏，因此不属于横跨全宽的标题栏。

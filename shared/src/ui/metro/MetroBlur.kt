@@ -15,9 +15,20 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 
-/** 亚克力 tint 色带：参考图实测壁纸透过率 0.2。 */
+/**
+ * 亚克力 tint 色带：参考图实测壁纸透过率 0.2。
+ *
+ * 深浅两套都要有。此前只写了深色那一对，Web / Android 上**浅色主题**的面板
+ * 也套深色染色，于是整块侧栏发黑发脏——桌面端看不出来，因为 Windows
+ * 用的是系统合成器的亚克力，根本不走这段代码。
+ */
 val MetroAcrylicTintTop = Color(0xFF201F1E)
 val MetroAcrylicTintBottom = Color(0xFF2B2726)
+
+/** 浅色主题的染色：接近白的中性灰，仍带一点点暖，避免面板发蓝。 */
+val MetroAcrylicTintTopLight = Color(0xFFF2F2F2)
+val MetroAcrylicTintBottomLight = Color(0xFFE9E9E9)
+
 const val MetroAcrylicWallpaperAlpha = 0.2f
 
 /**
